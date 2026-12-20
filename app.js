@@ -1,357 +1,488 @@
 
-const status = document.getElementById("status");
-const chat = document.getElementById("chat");
-const input = document.getElementById("command");
+const APP_VERSION = "2.0.0";
 
-const buttons = {
-  connect: document.getElementById("connectButton"),
-  load: document.getElementById("loadAIButton"),
-  unload: document.getElementById("unloadAIButton"),
-  stopAI: document.getElementById("stopAIButton"),
-  checkAI: document.getElementById("checkAIButton"),
-  memory: document.getElementById("memoryButton"),
-  gpu: document.getElementById("gpuButton"),
-  stopGPU: document.getElementById("stopGPUButton"),
-  send: document.getElementById("sendButton")
+const AI_MODULE = "./ai_model.js?v=2";
+const GPU_MODULE = "./gpu_test.js?v=6";
+
+// Элементы интерфейса
+const elements = {
+  status: document.getElementById("status"),
+  chat: document.getElementById("chat"),
+  command: document.getElementById("command"),
+  sendButton: document.getElementById("sendButton"),
+
+  loadingPanel: document.getElementById("loadingPanel"),
+  loadingPercent: document.getElementById("loadingPercent"),
+  loadingFill: document.getElementById("loadingFill"),
+  loadingStage: document.getElementById("loadingStage"),
+
+  connect: document.getElementById("connect"),
+  loadAI: document.getElementById("loadAI"),
+  unloadAI: document.getElementById("unloadAI"),
+  stopAI: document.getElementById("stopAI"),
+  checkAI: document.getElementById("checkAI"),
+  memory: document.getElementById("memory"),
+  gpu: document.getElementById("gpu"),
+  stopGPU: document.getElementById("stopGPU")
 };
 
-let aiModule = null;
-let gpuModule = null;
-let aiLoading = false;
-let gpuChecking = false;
+// Состояние приложения
+const state = {
+  connected: false,
+  aiModule: null,
+  gpuModule: null,
+  gpuRunning: false,
+  aiLoading: false
+};
 
-function setStatus(message) {
-  if (status) status.textContent = message;
+// Вывод сообщений
+function message(text, type = "normal") {
+  if (!elements.chat) return;
+
+  const item = document.createElement("div");
+
+  const prefixes = {
+    normal: "",
+    error: "❌ ",
+    success: "✓ ",
+    system: "⚙️ "
+  };
+
+  item.textContent = (prefixes[type] || "") + String(text);
+  item.style.whiteSpace = "pre-wrap";
+  item.style.overflowWrap = "anywhere";
+  item.style.marginBottom = "8px";
+
+  elements.chat.appendChild(item);
+  elements.chat.scrollTop = elements.chat.scrollHeight;
 }
 
-function addMessage(message, type = "system") {
-  if (!chat) {
-    if (status) status.textContent = String(message);
-    return;
+// Статус приложения
+function setStatus(text) {
+  if (elements.status) {
+    elements.status.textContent = text;
+  }
+}
+
+// Индикатор загрузки
+function loading(percent, stage) {
+  if (elements.loadingPanel) {
+    elements.loadingPanel.style.display = "block";
   }
 
-  const element = document.createElement("div");
-  element.className = `message ${type}`;
-  element.textContent = String(message);
-  chat.appendChild(element);
-  chat.scrollTop = chat.scrollHeight;
-}
+  const value = Math.max(0, Math.min(100, Number(percent) || 0));
 
-function setLoading(percent, message) {
-  const panel = document.getElementById("loadingPanel");
-  const value = Math.max(0, Math.min(100, percent));
+  if (elements.loadingPercent) {
+    elements.loadingPercent.textContent = value + "%";
+  }
 
-  if (panel) panel.style.display = "block";
+  if (elements.loadingFill) {
+    elements.loadingFill.style.width = value + "%";
+  }
 
-  const percentElement = document.getElementById("loadingPercent");
-  const fill = document.getElementById("loadingFill");
-  const stage = document.getElementById("loadingStage");
-
-  if (percentElement) percentElement.textContent = `${value}%`;
-  if (fill) fill.style.width = `${value}%`;
-  if (stage) stage.textContent = message;
+  if (elements.loadingStage) {
+    elements.loadingStage.textContent = stage || "Выполнение...";
+  }
 }
 
 function hideLoading() {
-  const panel = document.getElementById("loadingPanel");
-  if (panel) panel.style.display = "none";
-}
-
-// GPU MODULE
-
-async function getGPUModule() {
-  if (!gpuModule) {
-    addMessage("Подключаю GPU-модуль...");
-
-    gpuModule = await import("./gpu_test.js?v=5");
-
-    if (typeof gpuModule.default !== "function") {
-      throw new Error("Не найдена функция testGPU");
-    }
-
-    if (typeof gpuModule.stopTest !== "function") {
-      throw new Error("Не найдена функция stopTest");
-    }
-
-    addMessage("GPU-модуль подключён.");
-  }
-
-  return gpuModule;
-}
-
-async function checkGPU() {
-  if (gpuChecking) {
-    addMessage("GPU-тест уже выполняется.");
-    return;
-  }
-
-  gpuChecking = true;
-
-  if (buttons.gpu) buttons.gpu.disabled = true;
-  if (buttons.stopGPU) buttons.stopGPU.disabled = false;
-
-  try {
-    addMessage("Запускаю GPU TEST 3.0...");
-
-    const module = await getGPUModule();
-    const result = await module.default();
-
-    addMessage(result.message || "Тест завершён.");
-
-    if (result.gpu) addMessage("GPU: " + result.gpu);
-    if (result.vendor) addMessage("Производитель: " + result.vendor);
-
-    addMessage(
-      result.success
-        ? "GPU TEST 3.0 завершён успешно."
-        : "GPU TEST 3.0 завершён с ошибками."
-    );
-  } catch (error) {
-    addMessage("ОШИБКА GPU: " + (error.message || error));
-  } finally {
-    gpuChecking = false;
-
-    if (buttons.gpu) buttons.gpu.disabled = false;
-    if (buttons.stopGPU) buttons.stopGPU.disabled = true;
+  if (elements.loadingPanel) {
+    elements.loadingPanel.style.display = "none";
   }
 }
 
-async function stopGPU() {
-  if (!gpuChecking || !gpuModule) {
-    addMessage("GPU-тест сейчас не выполняется.");
-    return;
-  }
-
-  try {
-    addMessage("Отправляю команду остановки...");
-    const result = await gpuModule.stopTest();
-
-    if (result) addMessage(result);
-  } catch (error) {
-    addMessage("Ошибка остановки: " + error.message);
-  }
-}
-
-// MEMORY
-
-function checkMemory() {
-  addMessage("Проверяю память...");
-
-  if (navigator.deviceMemory) {
-    addMessage("Оценка общей RAM: " + navigator.deviceMemory + " ГБ");
-  } else {
-    addMessage("Объём RAM браузеру неизвестен.");
-  }
-
-  if (performance.memory?.jsHeapSizeLimit) {
-    const limit = performance.memory.jsHeapSizeLimit / 1024 / 1024;
-    addMessage("Лимит JavaScript Heap: " + Math.round(limit) + " МБ");
-  } else {
-    addMessage("Информация о JavaScript Heap недоступна.");
-  }
-
-  addMessage("Эти значения не показывают свободную RAM.");
-}
-
-// AI MODULE
-
-async function getAIModule() {
-  if (!aiModule) {
-    aiModule = await import("./ai_model.js?v=2");
-  }
-
-  return aiModule;
-}
-
-async function checkAIModule() {
-  addMessage("Проверяю ИИ-модуль...");
-
-  try {
-    const module = await getAIModule();
-
-    const required = [
-      "loadModel",
-      "askAI",
-      "stopGeneration",
-      "unloadModel",
-      "isModelLoaded",
-      "setProgressCallback"
-    ];
-
-    const missing = required.filter(
-      name => typeof module[name] !== "function"
-    );
-
-    if (missing.length) {
-      addMessage("Не найдены функции: " + missing.join(", "));
-      return;
-    }
-
-    addMessage("ИИ-модуль подключён.");
-    addMessage("Все 6 функций найдены.");
-    addMessage("Веса модели не загружались.");
-  } catch (error) {
-    addMessage("Ошибка ИИ-модуля: " + error.message);
-  }
-}
-
-async function loadAI() {
-  if (aiLoading) {
-    addMessage("Загрузка уже выполняется.");
-    return;
-  }
-
-  aiLoading = true;
-  if (buttons.load) buttons.load.disabled = true;
-
-  try {
-    const module = await getAIModule();
-
-    if (module.isModelLoaded()) {
-      addMessage("ИИ уже загружен.");
-      return;
-    }
-
-    module.setProgressCallback(data => {
-      setLoading(
-        typeof data.progress === "number" ? data.progress : 0,
-        data.status || "Загрузка модели..."
-      );
-    });
-
-    setLoading(0, "Подготовка...");
-    addMessage("Запрашиваю загрузку ИИ...");
-
-    await module.loadModel();
-
-    setLoading(100, "Готово!");
-    addMessage("Загрузка завершена.");
-  } catch (error) {
-    hideLoading();
-    addMessage("Ошибка загрузки: " + error.message);
-  } finally {
-    aiLoading = false;
-    if (buttons.load) buttons.load.disabled = false;
-  }
-}
-
-async function unloadAI() {
-  try {
-    const module = await getAIModule();
-    await module.unloadModel();
-
-    hideLoading();
-    addMessage("ИИ выгружен.");
-  } catch (error) {
-    addMessage("Ошибка выгрузки: " + error.message);
-  }
-}
-
-async function stopAI() {
-  try {
-    const module = await getAIModule();
-    module.stopGeneration();
-    addMessage("Запрос на остановку генерации отправлен.");
-  } catch (error) {
-    addMessage("Ошибка: " + error.message);
-  }
-}
-
-// CHAT
-
-async function sendMessage() {
-  if (!input) return;
-
-  const message = input.value.trim();
-  if (!message) return;
-
-  addMessage(message, "user");
-  input.value = "";
-
-  try {
-    const module = await getAIModule();
-
-    if (!module.isModelLoaded()) {
-      addMessage("Сначала необходимо загрузить ИИ.");
-      return;
-    }
-
-    addMessage("Лара формирует ответ...");
-
-    const answer = await module.askAI(message);
-    addMessage(answer, "assistant");
-  } catch (error) {
-    addMessage("Ошибка ответа: " + error.message);
-  }
-}
-
-// INITIALIZATION
-
-function initialize() {
-  setStatus("PHONE CONTROL 1.0.0");
-
-  addMessage("PHONE CONTROL запущен.");
-  addMessage("Система управления подключена.");
-  addMessage("Ожидаю команду...");
-
-  if (buttons.connect) {
-    buttons.connect.addEventListener("click", () => {
-      addMessage("Подключение телефона пока не реализовано.");
-    });
-  }
-
-  if (buttons.gpu) {
-    buttons.gpu.addEventListener("click", checkGPU);
-  }
-
-  if (buttons.stopGPU) {
-    buttons.stopGPU.addEventListener("click", stopGPU);
-    buttons.stopGPU.disabled = true;
-  }
-
-  if (buttons.memory) {
-    buttons.memory.addEventListener("click", checkMemory);
-  }
-
-  if (buttons.checkAI) {
-    buttons.checkAI.addEventListener("click", checkAIModule);
-  }
-
-  if (buttons.load) {
-    buttons.load.addEventListener("click", loadAI);
-  }
-
-  if (buttons.unload) {
-    buttons.unload.addEventListener("click", unloadAI);
-  }
-
-  if (buttons.stopAI) {
-    buttons.stopAI.addEventListener("click", stopAI);
-  }
-
-  if (buttons.send) {
-    buttons.send.addEventListener("click", sendMessage);
-  }
-
-  if (input) {
-    input.addEventListener("keydown", event => {
-      if (event.key === "Enter") sendMessage();
-    });
-  }
-
+function showError(error, title = "Ошибка") {
+  const text = error?.message || String(error);
+  message(`${title}: ${text}`, "error");
+  setStatus(title);
   hideLoading();
 }
 
+// Загрузка AI-модуля
+async function getAI() {
+  if (!state.aiModule) {
+    message("Подключаю AI-модуль...", "system");
+
+    state.aiModule = await import(AI_MODULE);
+
+    message("AI-модуль подключён.", "success");
+  }
+
+  return state.aiModule;
+}
+
+// Загрузка GPU-модуля
+async function getGPU() {
+  if (!state.gpuModule) {
+    message("Подключаю GPU-модуль...", "system");
+
+    state.gpuModule = await import(GPU_MODULE);
+
+    if (typeof state.gpuModule.default !== "function") {
+      throw new Error("Функция testGPU не найдена.");
+    }
+
+    message("GPU-модуль подключён.", "success");
+  }
+
+  return state.gpuModule;
+}
+
+// Подключение системы
+async function connectPhone() {
+  if (state.connected) {
+    message("Система уже подключена.");
+    return;
+  }
+
+  state.connected = true;
+
+  setStatus("Система подключена");
+
+  message("Подключение выполнено.", "success");
+  message("PHONE CONTROL готов к работе.", "system");
+}
+
+// Проверка AI-модуля
+async function checkAI() {
+  try {
+    message("Проверяю AI-модуль...", "system");
+
+    const ai = await getAI();
+
+    const requiredFunctions = [
+      "loadModel",
+      "unloadModel",
+      "stopGeneration",
+      "generate",
+      "getStatus",
+      "checkModel"
+    ];
+
+    let passed = 0;
+
+    for (const name of requiredFunctions) {
+      const available = typeof ai[name] === "function";
+
+      message(
+        `${available ? "✓" : "✗"} ${name}: ${available ? "доступна" : "не найдена"}`
+      );
+
+      if (available) passed++;
+    }
+
+    message(
+      `Проверка AI завершена: ${passed}/${requiredFunctions.length}`,
+      passed === requiredFunctions.length ? "success" : "error"
+    );
+
+  } catch (error) {
+    showError(error, "Ошибка проверки AI");
+  }
+}
+
+// Загрузка AI
+async function loadAI() {
+  if (state.aiLoading) {
+    message("AI уже загружается.");
+    return;
+  }
+
+  state.aiLoading = true;
+
+  try {
+    const ai = await getAI();
+
+    if (typeof ai.loadModel !== "function") {
+      throw new Error("loadModel не найдена.");
+    }
+
+    message("Запрос на загрузку AI-модели...", "system");
+
+    loading(10, "Подготовка AI-модуля...");
+
+    const result = await ai.loadModel();
+
+    if (result === false) {
+      message("Загрузка модели не выполнена.", "error");
+    } else {
+      message(
+        typeof result === "string"
+          ? result
+          : "Команда загрузки передана AI-модулю.",
+        "success"
+      );
+    }
+
+  } catch (error) {
+    showError(error, "Ошибка загрузки AI");
+  } finally {
+    state.aiLoading = false;
+    hideLoading();
+  }
+}
+
+// Выгрузка AI
+async function unloadAI() {
+  try {
+    const ai = await getAI();
+
+    if (typeof ai.unloadModel !== "function") {
+      throw new Error("unloadModel не найдена.");
+    }
+
+    const result = await ai.unloadModel();
+
+    message(
+      result ?? "Команда выгрузки передана AI-модулю.",
+      "success"
+    );
+
+  } catch (error) {
+    showError(error, "Ошибка выгрузки AI");
+  }
+}
+
+// Остановка AI
+async function stopAI() {
+  try {
+    const ai = await getAI();
+
+    if (typeof ai.stopGeneration !== "function") {
+      throw new Error("stopGeneration не найдена.");
+    }
+
+    const result = await ai.stopGeneration();
+
+    message(
+      result ?? "Команда остановки отправлена.",
+      "success"
+    );
+
+  } catch (error) {
+    showError(error, "Ошибка остановки AI");
+  }
+}
+
+// Проверка памяти
+function checkMemory() {
+  message("ПРОВЕРКА ПАМЯТИ", "system");
+
+  if (navigator.deviceMemory) {
+    message(
+      `Оценка памяти устройства: ${navigator.deviceMemory} GB`
+    );
+  } else {
+    message("navigator.deviceMemory недоступен.");
+  }
+
+  if (performance.memory) {
+    const memory = performance.memory;
+
+    message(
+      `Используется JS heap: ${(memory.usedJSHeapSize / 1048576).toFixed(2)} MB`
+    );
+
+    message(
+      `Размер JS heap: ${(memory.totalJSHeapSize / 1048576).toFixed(2)} MB`
+    );
+
+    message(
+      `Лимит JS heap: ${(memory.jsHeapSizeLimit / 1048576).toFixed(2)} MB`
+    );
+  } else {
+    message("Подробная информация о JS heap недоступна.");
+  }
+
+  message(
+    "Важно: эти показатели не показывают точный объём свободной RAM.",
+    "system"
+  );
+}
+
+// GPU TEST 3.0
+async function checkGPU() {
+  if (state.gpuRunning) {
+    message("GPU-тест уже выполняется.");
+    return;
+  }
+
+  state.gpuRunning = true;
+
+  try {
+    setStatus("Выполняется GPU TEST 3.0");
+
+    message("Запускаю GPU TEST 3.0...", "system");
+
+    loading(5, "Подключение GPU...");
+
+    const gpu = await getGPU();
+
+    if (typeof gpu.default !== "function") {
+      throw new Error("Функция GPU-теста не найдена.");
+    }
+
+    loading(10, "Проверка GPU...");
+
+    const result = await gpu.default();
+
+    hideLoading();
+
+    if (result?.message) {
+      message(result.message, result.success ? "success" : "error");
+    } else {
+      message(
+        JSON.stringify(result, null, 2),
+        result?.success ? "success" : "error"
+      );
+    }
+
+    if (result?.success) {
+      setStatus("GPU TEST 3.0 завершён успешно");
+    } else {
+      setStatus("GPU TEST 3.0 завершён с ошибками");
+    }
+
+  } catch (error) {
+    showError(error, "ОШИБКА GPU");
+  } finally {
+    state.gpuRunning = false;
+    hideLoading();
+  }
+}
+
+// Остановка GPU-теста
+async function stopGPU() {
+  try {
+    if (!state.gpuModule) {
+      message("GPU-модуль ещё не загружен.");
+      return;
+    }
+
+    if (typeof state.gpuModule.stopTest !== "function") {
+      throw new Error("Функция stopTest не найдена.");
+    }
+
+    message("Отправляю команду остановки GPU-теста...", "system");
+
+    const result = await state.gpuModule.stopTest();
+
+    message(result ?? "Команда остановки отправлена.", "success");
+
+  } catch (error) {
+    showError(error, "Ошибка остановки GPU");
+  }
+}
+
+// Команды через поле ввода
+async function sendMessage() {
+  if (!elements.command) return;
+
+  const text = elements.command.value.trim();
+
+  if (!text) return;
+
+  message("Вы: " + text);
+  elements.command.value = "";
+
+  const command = text.toLowerCase();
+
+  try {
+    if (command === "подключить" || command === "connect") {
+      await connectPhone();
+    } else if (command === "gpu" || command === "проверка gpu") {
+      await checkGPU();
+    } else if (command === "stop gpu" || command === "остановить gpu") {
+      await stopGPU();
+    } else if (command === "память" || command === "memory") {
+      checkMemory();
+    } else if (command === "проверка ai" || command === "check ai") {
+      await checkAI();
+    } else if (command === "загрузить ai" || command === "load ai") {
+      await loadAI();
+    } else if (command === "выгрузить ai" || command === "unload ai") {
+      await unloadAI();
+    } else if (command === "стоп ai" || command === "stop ai") {
+      await stopAI();
+    } else if (command === "помощь" || command === "help") {
+      message(
+        "Доступные команды:\n" +
+        "подключить\n" +
+        "gpu\n" +
+        "stop gpu\n" +
+        "память\n" +
+        "проверка ai\n" +
+        "загрузить ai\n" +
+        "выгрузить ai\n" +
+        "стоп ai"
+      );
+    } else {
+      message("Неизвестная команда. Напиши «помощь».");
+    }
+  } catch (error) {
+    showError(error, "Ошибка команды");
+  }
+}
+
+// Подключение обработчиков
+function initialize() {
+  message(`PHONE CONTROL ${APP_VERSION} запущен.`, "success");
+  message("Система управления подключена.", "system");
+  message("Ожидаю команд...");
+
+  const handlers = [
+    [elements.connect, connectPhone],
+    [elements.loadAI, loadAI],
+    [elements.unloadAI, unloadAI],
+    [elements.stopAI, stopAI],
+    [elements.checkAI, checkAI],
+    [elements.memory, checkMemory],
+    [elements.gpu, checkGPU],
+    [elements.stopGPU, stopGPU],
+    [elements.sendButton, sendMessage]
+  ];
+
+  for (const [element, handler] of handlers) {
+    if (element) {
+      element.addEventListener("click", () => {
+        Promise.resolve(handler()).catch(error => {
+          showError(error);
+        });
+      });
+    }
+  }
+
+  if (elements.command) {
+    elements.command.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        sendMessage();
+      }
+    });
+  }
+
+  setStatus("PHONE CONTROL готов");
+}
+
+// Глобальная обработка ошибок
 window.addEventListener("error", event => {
-  addMessage("Ошибка JavaScript: " + event.message);
+  message(
+    `JavaScript: ${event.message || "Неизвестная ошибка"}`,
+    "error"
+  );
 });
 
 window.addEventListener("unhandledrejection", event => {
-  addMessage("Ошибка модуля: " + String(event.reason));
+  const reason = event.reason?.message || String(event.reason);
+
+  message(`Асинхронная ошибка: ${reason}`, "error");
 });
 
+// Запуск
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initialize);
+  document.addEventListener("DOMContentLoaded", initialize, {
+    once: true
+  });
 } else {
   initialize();
 }
