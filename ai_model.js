@@ -4,50 +4,73 @@ import {
   env
 } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
-// Разрешаем скачивание модели из Hugging Face.
 env.allowLocalModels = false;
 env.allowRemoteModels = true;
 
-// ID нашей нейросети.
 const MODEL_ID = "onnx-community/Qwen3-0.6B-ONNX";
 
 let generator = null;
 let loading = false;
+let progressCallback = null;
 
-// Загрузка нейросети.
+export function setProgressCallback(callback) {
+  progressCallback = callback;
+}
+
+function reportProgress(progress) {
+  if (progressCallback) {
+    progressCallback(progress);
+  }
+}
+
 export async function loadModel() {
-  if (generator) {
-    return true;
-  }
-
-  if (loading) {
-    throw new Error("Модель уже загружается");
-  }
+  if (generator) return true;
+  if (loading) throw new Error("Модель уже загружается");
 
   loading = true;
 
   try {
+    reportProgress({
+      status: "Загрузка модели",
+      progress: 0
+    });
+
     generator = await pipeline(
       "text-generation",
       MODEL_ID,
       {
         device: "webgpu",
-        dtype: "q4f16"
+        dtype: "q4f16",
+        progress_callback: (data) => {
+          if (typeof data.progress === "number") {
+            reportProgress({
+              status: data.status || "Загрузка файлов",
+              progress: Math.round(data.progress)
+            });
+          } else {
+            reportProgress({
+              status: data.status || "Подготовка модели",
+              progress: null
+            });
+          }
+        }
       }
     );
 
-    return true;
+    reportProgress({
+      status: "ИИ готов!",
+      progress: 100
+    });
 
+    return true;
   } catch (error) {
     generator = null;
     throw error;
-
   } finally {
     loading = false;
   }
 }
 
-// Отправка сообщения нейросети.
 export async function askAI(message) {
   if (!generator) {
     throw new Error("Сначала необходимо загрузить модель");
@@ -76,7 +99,6 @@ export async function askAI(message) {
   return result[0].generated_text.at(-1).content;
 }
 
-// Проверка состояния модели.
 export function isModelLoaded() {
   return generator !== null;
 }
