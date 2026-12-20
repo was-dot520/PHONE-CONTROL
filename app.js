@@ -65,7 +65,6 @@ async function sendMessage() {
 
   try {
     const answer = await aiModule.askAI(text);
-
     addMessage("Лара: " + answer);
 
   } catch (error) {
@@ -90,7 +89,6 @@ function stopAI() {
   }
 
   aiModule.stopGeneration();
-
   stopButton.disabled = true;
 
   addMessage("Команда остановки отправлена Ларе.");
@@ -133,7 +131,7 @@ async function loadAI() {
   addMessage("Начинаю загрузку SmolLM2 135M...");
 
   try {
-    const module = await import("./ai_model.js");
+    const module = await import("./ai_model.js?v=2");
 
     module.setProgressCallback(updateProgress);
 
