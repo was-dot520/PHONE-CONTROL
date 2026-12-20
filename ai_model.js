@@ -11,6 +11,12 @@ env.allowRemoteModels = true;
 const MODEL_ID =
   "onnx-community/SmolLM2-135M-Instruct-ONNX-MHA";
 
+const DEVICE = "webgpu";
+const DTYPE = "q4f16";
+
+// Пока загрузка заблокирована для проверки настроек.
+const ALLOW_MODEL_LOAD = false;
+
 let generator = null;
 let loading = false;
 let generating = false;
@@ -29,6 +35,12 @@ function reportProgress(data) {
 }
 
 export async function loadModel() {
+  if (!ALLOW_MODEL_LOAD) {
+    throw new Error(
+      "Загрузка временно заблокирована. Ожидается проверка настроек."
+    );
+  }
+
   if (generator) return true;
 
   if (loading) {
@@ -39,7 +51,7 @@ export async function loadModel() {
 
   try {
     reportProgress({
-      status: "Подготовка CPU/WASM...",
+      status: "Подготовка WebGPU...",
       progress: 0
     });
 
@@ -47,8 +59,8 @@ export async function loadModel() {
       "text-generation",
       MODEL_ID,
       {
-        device: "wasm",
-        dtype: "q4",
+        device: DEVICE,
+        dtype: DTYPE,
 
         progress_callback: (data) => {
           if (typeof data.progress === "number") {
@@ -84,7 +96,7 @@ export async function loadModel() {
 
 export async function askAI(message) {
   if (!generator) {
-    throw new Error("Сначала загрузи модель");
+    throw new Error("Сначала загрузи ИИ");
   }
 
   if (generating) {
