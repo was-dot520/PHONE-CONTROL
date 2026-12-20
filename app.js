@@ -1,4 +1,6 @@
 
+import testGPU from "./gpu_test.js";
+
 const status = document.getElementById("status");
 const chat = document.getElementById("chat");
 const input = document.getElementById("command");
@@ -34,6 +36,22 @@ function connect() {
   addMessage("PHONE CONTROL: Ожидание подключения телефона.");
 }
 
+async function checkGPU() {
+  addMessage("Проверка WebGPU...");
+
+  const result = await testGPU();
+
+  if (result.success) {
+    addMessage("GPU: " + result.message);
+    status.textContent = "● GPU готов";
+    status.style.color = "#45cf83";
+  } else {
+    addMessage("GPU: " + result.message);
+    status.textContent = "● GPU недоступен";
+    status.style.color = "#e45b5b";
+  }
+}
+
 sendButton.addEventListener("click", sendMessage);
 
 connectButton.addEventListener("click", connect);
@@ -45,3 +63,5 @@ input.addEventListener("keydown", (event) => {
 });
 
 addMessage("Система JavaScript успешно запущена.");
+
+checkGPU();
