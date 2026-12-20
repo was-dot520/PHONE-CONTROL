@@ -1,10 +1,5 @@
 
-"use strict";
-
-// ==========================================
-// PHONE CONTROL — GPU TEST 3.1
-// Stability + Compute + Data Validation
-// ==========================================
+const GPU_TEST_VERSION = "3.1";
 
 const CONFIG = {
   WORKGROUP_SIZE: 64,
@@ -16,557 +11,473 @@ const CONFIG = {
   FLOAT_TOLERANCE: 0.0001
 };
 
-let stopRequested = false;
 let activeDevice = null;
+let stopRequested = false;
 let testRunning = false;
 
-const SHADER = `
-struct Data {
-  values: array<f32>,
+const shaderCode = `
+struct Params {
+  count: u32,
 };
 
 @group(0) @binding(0)
-var<storage, read> inputA: Data;
+var<storage, read> inputA: array<f32>;
 
 @group(0) @binding(1)
-var<storage, read> inputB: Data;
+var<storage, read> inputB: array<f32>;
 
 @group(0) @binding(2)
-var<storage, read_write> output: Data;
+var<storage, read_write> output: array<f32>;
 
-@compute @workgroup_size(${CONFIG.WORKGROUP_SIZE})
+@group(0) @binding(3)
+var<uniform> params: Params;
+
+@compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) id: vec3<u32>) {
   let i = id.x;
 
-  if (i >= arrayLength(&output.values)) {
+  if (i >= params.count) {
     return;
   }
 
-  let a = inputA.values[i];
-  let b = inputB.values[i];
+  let a = inputA[i];
+  let b = inputB[i];
 
-  let sum = a + b;
-  let product = a * b;
-  let difference = (a - b) * 0.5;
-
-  output.values[i] = sum + product + difference;
+  output[i] = (a + b) * 2.0 - (a - b);
 }
 `;
-
-function createReport() {
-  const lines = [];
-
-  return {
-    add(text = "") {
-      lines.push(String(text));
-    },
-
-    getText() {
-      return lines.join("\n");
-    }
-  };
-}
 
 function sleep(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
-function checkStopped() {
-  if (stopRequested) {
-    throw new Error("Тест остановлен пользователем.");
+function log(message) {
+  if (typeof message === "string") {
+    console.log("[GPU TEST]", message);
   }
 }
 
-function createArray(size, multiplier) {
-  const data = new Float32Array(size);
+function createData(size) {
+  const a = new Float32Array(size);
+  const b = new Float32Array(size);
+  const expected = new Float32Array(size);
 
   for (let i = 0; i < size; i++) {
-    data[i] = ((i % 100) + 1) * multiplier;
+    a[i] = (i % 100) * 0.25;
+    b[i] = (i % 50) * 0.5;
+
+    expected[i] = (a[i] + b[i]) * 2 - (a[i] - b[i]);
   }
 
-  return data;
+  return { a, b, expected };
 }
 
-function expectedValue(a, b) {
-  return a + b + a * b + (a - b) * 0.5;
-}
-
-function validateResults(actual, a, b) {
-  if (
-    actual.length !== a.length ||
-    actual.length !== b.length
-  ) {
-    return {
-      success: false,
-      errors: actual.length,
-      maxDifference: Infinity
-    };
+function validateResults(actual, expected) {
+  if (actual.length !== expected.length) {
+    return false;
   }
-
-  let errors = 0;
-  let maxDifference = 0;
 
   for (let i = 0; i < actual.length; i++) {
-    const expected = expectedValue(a[i], b[i]);
-    const difference = Math.abs(actual[i] - expected);
-
-    if (
-      !Number.isFinite(actual[i]) ||
-      difference > CONFIG.FLOAT_TOLERANCE
-    ) {
-      errors++;
+    if (!Number.isFinite(actual[i])) {
+      return false;
     }
 
-    maxDifference = Math.max(maxDifference, difference);
+    if (
+      Math.abs(actual[i] - expected[i]) >
+      CONFIG.FLOAT_TOLERANCE
+    ) {
+      return false;
+    }
   }
 
-  return {
-    success: errors === 0,
-    errors,
-    maxDifference
-  };
+  return true;
 }
 
-// ==========================================
-// GPU WORKLOAD
-// ==========================================
+async function runCompute(device, pipeline, size) {
+  const { a, b, expected } = createData(size);
 
-async function runWorkload(device, pipeline, size) {
-  checkStopped();
+  const inputA = device.createBuffer({
+    size: a.byteLength,
+    usage:
+      GPUBufferUsage.STORAGE |
+      GPUBufferUsage.COPY_DST
+  });
 
-  const a = createArray(size, 0.5);
-  const b = createArray(size, 0.25);
+  const inputB = device.createBuffer({
+    size: b.byteLength,
+    usage:
+      GPUBufferUsage.STORAGE |
+      GPUBufferUsage.COPY_DST
+  });
 
-  const bytes = size * Float32Array.BYTES_PER_ELEMENT;
+  const output = device.createBuffer({
+    size: expected.byteLength,
+    usage:
+      GPUBufferUsage.STORAGE |
+      GPUBufferUsage.COPY_SRC
+  });
 
-  let bufferA;
-  let bufferB;
-  let outputBuffer;
-  let readBuffer;
+  const readback = device.createBuffer({
+    size: expected.byteLength,
+    usage:
+      GPUBufferUsage.COPY_DST |
+      GPUBufferUsage.MAP_READ
+  });
+
+  const params = device.createBuffer({
+    size: 16,
+    usage:
+      GPUBufferUsage.UNIFORM |
+      GPUBufferUsage.COPY_DST
+  });
 
   try {
-    bufferA = device.createBuffer({
-      size: bytes,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
-    });
-
-    bufferB = device.createBuffer({
-      size: bytes,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST
-    });
-
-    outputBuffer = device.createBuffer({
-      size: bytes,
-      usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC
-    });
-
-    readBuffer = device.createBuffer({
-      size: bytes,
-      usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ
-    });
-
-    device.queue.writeBuffer(bufferA, 0, a);
-    device.queue.writeBuffer(bufferB, 0, b);
+    device.queue.writeBuffer(inputA, 0, a);
+    device.queue.writeBuffer(inputB, 0, b);
+    device.queue.writeBuffer(
+      params,
+      0,
+      new Uint32Array([size, 0, 0, 0])
+    );
 
     const bindGroup = device.createBindGroup({
       layout: pipeline.getBindGroupLayout(0),
       entries: [
-        { binding: 0, resource: { buffer: bufferA } },
-        { binding: 1, resource: { buffer: bufferB } },
-        { binding: 2, resource: { buffer: outputBuffer } }
+        {
+          binding: 0,
+          resource: { buffer: inputA }
+        },
+        {
+          binding: 1,
+          resource: { buffer: inputB }
+        },
+        {
+          binding: 2,
+          resource: { buffer: output }
+        },
+        {
+          binding: 3,
+          resource: { buffer: params }
+        }
       ]
     });
 
     const encoder = device.createCommandEncoder();
+
     const pass = encoder.beginComputePass();
 
     pass.setPipeline(pipeline);
     pass.setBindGroup(0, bindGroup);
+
     pass.dispatchWorkgroups(
       Math.ceil(size / CONFIG.WORKGROUP_SIZE)
     );
+
     pass.end();
 
     encoder.copyBufferToBuffer(
-      outputBuffer, 0,
-      readBuffer, 0,
-      bytes
+      output,
+      0,
+      readback,
+      0,
+      expected.byteLength
     );
+
+    device.queue.submit([encoder.finish()]);
 
     const start = performance.now();
 
-    device.queue.submit([encoder.finish()]);
     await device.queue.onSubmittedWorkDone();
 
     const elapsed = performance.now() - start;
 
-    checkStopped();
+    await readback.mapAsync(GPUMapMode.READ);
 
-    await readBuffer.mapAsync(GPUMapMode.READ);
+    const mapped = readback.getMappedRange();
+    const actual = new Float32Array(mapped.slice(0));
 
-    const mapped = readBuffer.getMappedRange();
-    const result = new Float32Array(mapped.slice(0));
+    readback.unmap();
 
-    readBuffer.unmap();
-
-    checkStopped();
-
-    const validation = validateResults(result, a, b);
+    const valid = validateResults(actual, expected);
 
     return {
-      success: validation.success,
+      success: valid,
       elapsed,
-      errors: validation.errors,
-      maxDifference: validation.maxDifference
+      size
     };
 
   } finally {
-    for (const buffer of [
-      bufferA,
-      bufferB,
-      outputBuffer,
-      readBuffer
-    ]) {
-      if (buffer) {
-        try {
-          buffer.destroy();
-        } catch {}
-      }
-    }
+    inputA.destroy();
+    inputB.destroy();
+    output.destroy();
+    readback.destroy();
+    params.destroy();
   }
 }
 
-// ==========================================
-// STOP TEST
-// ==========================================
-
-export async function stopTest() {
+export function stopTest() {
   if (!testRunning) {
-    return "GPU-тест сейчас не выполняется.";
+    return {
+      success: false,
+      message: "GPU TEST сейчас не запущен."
+    };
   }
 
   stopRequested = true;
 
-  return "Запрошена остановка GPU TEST 3.1.";
-}
+  log("Получена команда остановки.");
 
-// ==========================================
-// MAIN TEST
-// ==========================================
+  return {
+    success: true,
+    message: "Остановка запрошена. Текущая GPU-операция может завершиться перед остановкой."
+  };
+}
 
 export default async function testGPU() {
   if (testRunning) {
     return {
       success: false,
-      available: !!navigator.gpu,
-      message: "GPU-тест уже выполняется."
+      message: "GPU TEST уже выполняется."
     };
   }
 
   testRunning = true;
   stopRequested = false;
 
-  const report = createReport();
+  // Важно: объявлено вне try, поэтому доступно всему тесту.
+  const successfulLevels = [];
+  const errors = [];
+  const timings = [];
 
   let device = null;
-  let adapterInfo = {};
-
-  let successCount = 0;
-  let totalCount = 0;
-
-  // Объявлена снаружи try — доступна итоговому отчёту.
-  const successfulLevels = [];
-
   let testFailed = false;
+  let stabilityIterations = 0;
 
   const startedAt = performance.now();
 
-  function check(name, success, details = "") {
-    totalCount++;
-
-    if (success) {
-      successCount++;
-    } else {
-      testFailed = true;
-    }
-
-    report.add(
-      `${success ? "✓" : "✗"} ${name}` +
-      (details ? " — " + details : "")
-    );
-  }
-
   try {
-    report.add("GPU TEST 3.1 — STABILITY & COMPUTE");
-    report.add("===================================");
-
-    check("WebGPU API", !!navigator.gpu);
-
-    checkStopped();
+    log("GPU TEST " + GPU_TEST_VERSION);
 
     if (!navigator.gpu) {
-      throw new Error("WebGPU недоступен.");
+      throw new Error("WebGPU API недоступен.");
     }
 
     const adapter = await navigator.gpu.requestAdapter();
-
-    check("GPU-адаптер", !!adapter);
 
     if (!adapter) {
       throw new Error("GPU-адаптер не найден.");
     }
 
-    adapterInfo = adapter.info || {};
+    log("GPU-адаптер обнаружен.");
 
-    report.add("Производитель: " + (adapterInfo.vendor || "Недоступно"));
-    report.add("Название: " + (adapterInfo.device || "Недоступно"));
+    const adapterInfo = adapter.info || {};
 
-    checkStopped();
+    const info = {
+      vendor: adapterInfo.vendor || "Неизвестно",
+      architecture: adapterInfo.architecture || "Неизвестно",
+      device: adapterInfo.device || "Неизвестно"
+    };
 
-    const hasFP16 = adapter.features.has("shader-f16");
-
-    check(
-      "FP16",
-      hasFP16,
-      hasFP16 ? "Поддерживается" : "Не поддерживается"
-    );
-
-    const maxBufferSize = adapter.limits.maxBufferSize;
-
-    check(
-      "GPU limits",
-      maxBufferSize >= 131072 * 4,
-      "maxBufferSize: " + maxBufferSize
-    );
-
-    checkStopped();
+    log("Производитель: " + info.vendor);
 
     device = await adapter.requestDevice();
     activeDevice = device;
 
-    check("Создание GPU-устройства", !!device);
-
-    checkStopped();
-
-    const shaderModule = device.createShaderModule({
-      code: SHADER
+    device.lost.then(reason => {
+      log("GPU device потерян: " + (reason.message || "неизвестная причина"));
     });
 
-    const compilation = await shaderModule.getCompilationInfo();
+    const shader = device.createShaderModule({
+      code: shaderCode
+    });
+
+    const compilation = await shader.getCompilationInfo();
 
     const shaderErrors = compilation.messages.filter(
       item => item.type === "error"
     );
 
-    check(
-      "Компиляция WGSL",
-      shaderErrors.length === 0,
-      shaderErrors.length
-        ? shaderErrors.map(item => item.message).join("; ")
-        : "Ошибок нет"
-    );
-
-    if (shaderErrors.length) {
-      throw new Error("Ошибка компиляции шейдера.");
+    if (shaderErrors.length > 0) {
+      throw new Error(
+        "Ошибка WGSL: " +
+        shaderErrors.map(item => item.message).join("; ")
+      );
     }
-
-    checkStopped();
 
     const pipeline = await device.createComputePipelineAsync({
       layout: "auto",
       compute: {
-        module: shaderModule,
+        module: shader,
         entryPoint: "main"
       }
     });
 
-    check("Compute Pipeline", !!pipeline);
+    log("Compute Pipeline создан.");
 
-    checkStopped();
-
-    // ======================================
-    // PERFORMANCE TESTS
-    // ======================================
-
+    // Основные тесты
     for (const size of CONFIG.TEST_SIZES) {
-      checkStopped();
+      if (stopRequested) break;
 
-      report.add("");
-      report.add(`--- НАГРУЗКА ${size} ЭЛЕМЕНТОВ ---`);
+      let successfulRuns = 0;
+      const levelTimes = [];
 
-      const times = [];
-      let levelSuccess = true;
-      let levelErrors = 0;
+      log("Размер массива: " + size);
 
-      for (let repetition = 0;
-           repetition < CONFIG.REPETITIONS;
-           repetition++) {
+      for (
+        let repetition = 0;
+        repetition < CONFIG.REPETITIONS;
+        repetition++
+      ) {
+        if (stopRequested) break;
 
-        checkStopped();
-
-        const result = await runWorkload(
+        const result = await runCompute(
           device,
           pipeline,
           size
         );
 
-        times.push(result.elapsed);
-        levelErrors += result.errors;
-
         if (!result.success) {
-          levelSuccess = false;
+          throw new Error(
+            "Неверные результаты вычислений для размера " + size
+          );
         }
 
-        report.add(
-          `Повтор ${repetition + 1}: ` +
-          `${result.elapsed.toFixed(2)} мс; ` +
-          `ошибок: ${result.errors}`
-        );
+        successfulRuns++;
+        levelTimes.push(result.elapsed);
+        timings.push(result.elapsed);
 
         await sleep(CONFIG.PAUSE_BETWEEN_TESTS_MS);
       }
 
-      const average =
-        times.reduce((sum, value) => sum + value, 0) / times.length;
+      if (successfulRuns === CONFIG.REPETITIONS) {
+        successfulLevels.push({
+          size,
+          successfulRuns,
+          average:
+            levelTimes.reduce((sum, value) => sum + value, 0) /
+            levelTimes.length,
+          best: Math.min(...levelTimes),
+          worst: Math.max(...levelTimes)
+        });
 
-      const best = Math.min(...times);
-      const worst = Math.max(...times);
-
-      check(
-        `Производительность ${size}`,
-        levelSuccess,
-        `Среднее ${average.toFixed(2)} мс; ` +
-        `лучшее ${best.toFixed(2)} мс; ` +
-        `худшее ${worst.toFixed(2)} мс; ` +
-        `ошибок: ${levelErrors}`
-      );
-
-      if (levelSuccess) {
-        successfulLevels.push(size);
+        log("✓ Уровень " + size + " пройден.");
+      } else if (!stopRequested) {
+        throw new Error("Не все повторения завершились.");
       }
     }
 
-    // ======================================
-    // STABILITY TEST
-    // ======================================
+    // Проверка стабильности
+    if (!stopRequested) {
+      log("Начинаю проверку стабильности.");
 
-    report.add("");
-    report.add("--- ПРОВЕРКА СТАБИЛЬНОСТИ ---");
+      const stabilityStart = performance.now();
 
-    const stabilityStart = performance.now();
+      while (
+        !stopRequested &&
+        performance.now() - stabilityStart <
+          CONFIG.STABILITY_DURATION_MS &&
+        stabilityIterations <
+          CONFIG.MAX_STABILITY_ITERATIONS
+      ) {
+        const result = await runCompute(
+          device,
+          pipeline,
+          16384
+        );
 
-    let iterations = 0;
-    let stabilityErrors = 0;
-    const stabilityTimes = [];
+        if (!result.success) {
+          throw new Error(
+            "Ошибка вычислений во время проверки стабильности."
+          );
+        }
 
-    while (
-      performance.now() - stabilityStart <
-        CONFIG.STABILITY_DURATION_MS &&
-      iterations < CONFIG.MAX_STABILITY_ITERATIONS
-    ) {
-      checkStopped();
+        stabilityIterations++;
+        timings.push(result.elapsed);
+      }
 
-      const result = await runWorkload(
-        device,
-        pipeline,
-        16384
+      log(
+        "Проверка стабильности: " +
+        stabilityIterations +
+        " итераций."
       );
-
-      iterations++;
-      stabilityTimes.push(result.elapsed);
-
-      if (!result.success) {
-        stabilityErrors += result.errors || 1;
-      }
-
-      if (iterations % 10 === 0) {
-        report.add("Выполнено итераций: " + iterations);
-      }
-
-      await sleep(CONFIG.PAUSE_BETWEEN_TESTS_MS);
     }
-
-    const stabilityDuration =
-      performance.now() - stabilityStart;
-
-    const stabilityAverage = stabilityTimes.length
-      ? stabilityTimes.reduce((sum, value) => sum + value, 0) /
-        stabilityTimes.length
-      : 0;
-
-    check(
-      "Длительная стабильность",
-      stabilityErrors === 0 && iterations > 0,
-      `${iterations} итераций; ` +
-      `${stabilityErrors} ошибок; ` +
-      `${stabilityDuration.toFixed(0)} мс`
-    );
-
-    report.add(
-      "Среднее время итерации: " +
-      stabilityAverage.toFixed(2) + " мс"
-    );
-
-    checkStopped();
-
-    check(
-      "GPU-устройство",
-      device === activeDevice,
-      "Сеанс завершён"
-    );
 
   } catch (error) {
     testFailed = true;
 
-    report.add("");
-    report.add("ОШИБКА: " + (error.message || String(error)));
+    const message =
+      error && error.message
+        ? error.message
+        : String(error);
 
-    if (stopRequested) {
-      report.add("Тест остановлен пользователем.");
-    }
+    errors.push(message);
+    log("ОШИБКА: " + message);
 
   } finally {
     if (device) {
       try {
         device.destroy();
-      } catch {}
+      } catch (error) {
+        log("Не удалось корректно закрыть GPU device.");
+      }
     }
 
     activeDevice = null;
     testRunning = false;
   }
 
-  // ========================================
-  // FINAL REPORT
-  // ========================================
-
   const totalTime = performance.now() - startedAt;
 
-  report.add("");
-  report.add("========== ИТОГ ==========");
+  const averageTime = timings.length
+    ? timings.reduce((sum, value) => sum + value, 0) /
+      timings.length
+    : 0;
 
-  report.add(`Успешно: ${successCount}/${totalCount}`);
+  const allLevelsPassed =
+    successfulLevels.length === CONFIG.TEST_SIZES.length;
 
-  report.add(
-    `Проверенные уровни: ${successfulLevels.length}/` +
-    CONFIG.TEST_SIZES.length
-  );
+  const success =
+    !testFailed &&
+    !stopRequested &&
+    allLevelsPassed &&
+    stabilityIterations > 0;
 
-  report.add("Общее время: " + totalTime.toFixed(2) + " мс");
-  report.add("Модель ИИ не запускалась.");
+  const report = {
+    version: GPU_TEST_VERSION,
+    success,
+    stopped: stopRequested,
+    levelsPassed: successfulLevels.length,
+    levelsTotal: CONFIG.TEST_SIZES.length,
+    successfulLevels,
+    stabilityIterations,
+    averageGpuTimeMs: Number(averageTime.toFixed(2)),
+    totalTimeMs: Number(totalTime.toFixed(2)),
+    errors
+  };
+
+  log("================================");
+  log("GPU TEST " + GPU_TEST_VERSION + " ЗАВЕРШЁН");
+  log("Пройдено уровней: " + report.levelsPassed + "/" + report.levelsTotal);
+  log("Итераций стабильности: " + report.stabilityIterations);
+  log("Среднее время: " + report.averageGpuTimeMs + " ms");
+  log("Общее время: " + report.totalTimeMs + " ms");
+
+  if (success) {
+    log("✓ ВСЕ ПРОВЕРКИ ПРОЙДЕНЫ.");
+  } else if (stopRequested) {
+    log("ТЕСТ ОСТАНОВЛЕН.");
+  } else {
+    log("❌ ТЕСТ НЕ ПРОЙДЕН.");
+  }
+
+  log("================================");
 
   return {
-    success:
-      !testFailed &&
-      !stopRequested &&
-      successCount === totalCount &&
-      successfulLevels.length === CONFIG.TEST_SIZES.length,
-
-    available: !!navigator.gpu,
-
-    gpu: adapterInfo.device || "Название недоступно",
-    vendor: adapterInfo.vendor || "Неизвестен",
-
-    message: report.getText()
+    ...report,
+    message: success
+      ? "GPU TEST 3.1: все проверки пройдены."
+      : stopRequested
+        ? "GPU TEST 3.1 остановлен."
+        : "GPU TEST 3.1 завершился с ошибками."
   };
 }
