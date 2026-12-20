@@ -2,7 +2,7 @@
 const APP_VERSION = "2.1.0";
 
 const AI_MODULE = "./ai_model.js?v=2";
-const GPU_MODULE = "./gpu_test.js?v=6";
+const GPU_MODULE = "./gpu_test.js?v=7";
 
 const $ = id => document.getElementById(id);
 
