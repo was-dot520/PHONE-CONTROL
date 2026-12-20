@@ -81,27 +81,37 @@ async function sendMessage() {
   }
 }
 
-function stopGeneration() {
+function stopAI() {
   if (!isGenerating || !aiModule) return;
 
-  stopButton.disabled = true;
+  if (typeof aiModule.stopGeneration !== "function") {
+    addMessage("Остановка не поддерживается.");
+    return;
+  }
 
   aiModule.stopGeneration();
 
-  addMessage("Лара получила команду остановки.");
+  stopButton.disabled = true;
+
+  addMessage("Команда остановки отправлена Ларе.");
 }
 
 function connect() {
   status.textContent = "● Ожидание подключения";
   status.style.color = "#f0ad4e";
 
-  addMessage("PHONE CONTROL: Ожидание подключения телефона.");
+  addMessage(
+    "PHONE CONTROL: Ожидание подключения телефона."
+  );
 }
 
 async function checkGPU() {
-  const result = await testGPU();
-
-  addMessage("Режим: " + result.message);
+  try {
+    const result = await testGPU();
+    addMessage("Режим: " + result.message);
+  } catch (error) {
+    addMessage("Ошибка проверки режима: " + error.message);
+  }
 }
 
 async function loadAI() {
@@ -136,7 +146,7 @@ async function loadAI() {
       progress: 100
     });
 
-    addMessage("Лара готова!");
+    addMessage("ИИ готов! Можешь задавать вопросы.");
 
     status.textContent = "● ИИ готов";
     status.style.color = "#45cf83";
@@ -191,7 +201,7 @@ async function unloadAI() {
     status.textContent = "● ИИ выгружен";
     status.style.color = "#f0ad4e";
 
-    addMessage("Лара выгружена.");
+    addMessage("ИИ выгружен.");
 
   } catch (error) {
     addMessage("Ошибка выгрузки: " + error.message);
@@ -212,13 +222,24 @@ stopButton.textContent = "Остановить";
 stopButton.className = "launch";
 stopButton.disabled = true;
 
-connectButton.parentNode.insertBefore(loadAIButton, connectButton);
-connectButton.parentNode.insertBefore(unloadButton, connectButton);
-connectButton.parentNode.insertBefore(stopButton, connectButton);
+connectButton.parentNode.insertBefore(
+  loadAIButton,
+  connectButton
+);
+
+connectButton.parentNode.insertBefore(
+  unloadButton,
+  connectButton
+);
+
+connectButton.parentNode.insertBefore(
+  stopButton,
+  connectButton
+);
 
 loadAIButton.addEventListener("click", loadAI);
 unloadButton.addEventListener("click", unloadAI);
-stopButton.addEventListener("click", stopGeneration);
+stopButton.addEventListener("click", stopAI);
 
 sendButton.addEventListener("click", sendMessage);
 connectButton.addEventListener("click", connect);
@@ -230,4 +251,5 @@ input.addEventListener("keydown", (event) => {
 });
 
 addMessage("Система JavaScript успешно запущена.");
+
 checkGPU();
