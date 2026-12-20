@@ -77,7 +77,7 @@
     }
 
     .chat {
-      height: 180px;
+      height: 220px;
       overflow-y: auto;
       margin-bottom: 15px;
       color: #c6c9d4;
@@ -140,6 +140,45 @@
       font-size: 11px;
       margin-top: 17px;
     }
+
+    .loading-panel {
+      display: none;
+      background: #252936;
+      border: 1px solid #41485a;
+      border-radius: 12px;
+      padding: 14px;
+      margin-top: 15px;
+    }
+
+    .loading-heading {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+
+    .loading-track {
+      width: 100%;
+      height: 10px;
+      background: #101116;
+      border-radius: 20px;
+      overflow: hidden;
+    }
+
+    .loading-fill {
+      width: 0%;
+      height: 100%;
+      background: #3978e8;
+      border-radius: 20px;
+      transition: width 0.3s ease;
+    }
+
+    .loading-stage {
+      color: #9ba3b8;
+      font-size: 11px;
+      margin-top: 9px;
+    }
   </style>
 </head>
 
@@ -174,6 +213,23 @@
       </div>
     </section>
 
+    <section class="loading-panel" id="loadingPanel">
+
+      <div class="loading-heading">
+        <strong>Загрузка ИИ</strong>
+        <span id="loadingPercent">0%</span>
+      </div>
+
+      <div class="loading-track">
+        <div class="loading-fill" id="loadingFill"></div>
+      </div>
+
+      <div class="loading-stage" id="loadingStage">
+        Ожидание загрузки...
+      </div>
+
+    </section>
+
     <div class="controls">
 
       <input
@@ -199,7 +255,7 @@
 
   </main>
 
-  <script type="module" src="app.js?v=2"></script>
+  <script type="module" src="app.js?v=3"></script>
 
 </body>
 </html>
