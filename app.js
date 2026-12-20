@@ -22,22 +22,17 @@ function addMessage(text) {
   const message = document.createElement("div");
   message.className = "message";
   message.textContent = text;
-
   chat.appendChild(message);
   chat.scrollTop = chat.scrollHeight;
-
   return message;
 }
 
 function updateProgress(data) {
   loadingPanel.style.display = "block";
-
-  loadingStage.textContent =
-    data.status || "Загрузка модели...";
+  loadingStage.textContent = data.status || "Загрузка модели...";
 
   if (typeof data.progress === "number") {
     const value = Math.max(0, Math.min(100, data.progress));
-
     loadingPercent.textContent = value + "%";
     loadingFill.style.width = value + "%";
   } else {
@@ -56,7 +51,6 @@ async function sendMessage() {
   }
 
   addMessage("Ты: " + text);
-
   input.value = "";
   isGenerating = true;
 
@@ -67,14 +61,11 @@ async function sendMessage() {
   try {
     const answer = await aiModule.askAI(text);
     addMessage("ИИ: " + answer);
-
   } catch (error) {
     addMessage("Ошибка ИИ: " + error.message);
     console.error(error);
-
   } finally {
     isGenerating = false;
-
     sendButton.disabled = false;
     stopButton.disabled = true;
     unloadButton.disabled = false;
@@ -91,14 +82,12 @@ function stopAI() {
 
   aiModule.stopGeneration();
   stopButton.disabled = true;
-
   addMessage("Команда остановки отправлена.");
 }
 
 function connect() {
   status.textContent = "● Ожидание подключения";
   status.style.color = "#f0ad4e";
-
   addMessage("PHONE CONTROL: Ожидание подключения телефона.");
 }
 
@@ -111,57 +100,60 @@ async function checkGPU() {
   }
 }
 
-async function checkAIModule() {
+async function checkMemory() {
   if (isChecking || isLoading || isGenerating) return;
 
   isChecking = true;
-  checkButton.disabled = true;
-  checkButton.textContent = "Проверка...";
+  memoryButton.disabled = true;
+  memoryButton.textContent = "Проверка...";
 
-  addMessage("Начинаю безопасную проверку ИИ-модуля...");
+  addMessage("Проверяю доступную браузеру информацию о памяти...");
 
   try {
-    const module = await import("./ai_model.js?v=2");
+    if (performance.memory) {
+      const memory = performance.memory;
 
-    const requiredFunctions = [
-      "setProgressCallback",
-      "loadModel",
-      "askAI",
-      "stopGeneration",
-      "unloadModel",
-      "isModelLoaded"
-    ];
+      const used = (memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
+      const total = (memory.totalJSHeapSize / 1024 / 1024).toFixed(1);
+      const limit = (memory.jsHeapSizeLimit / 1024 / 1024).toFixed(1);
 
-    const missing = requiredFunctions.filter(
-      name => typeof module[name] !== "function"
-    );
+      addMessage("Используется JS-памяти: " + used + " МБ");
+      addMessage("Выделено JS-памяти: " + total + " МБ");
+      addMessage("Лимит JS-памяти браузера: " + limit + " МБ");
 
-    if (missing.length > 0) {
-      throw new Error(
-        "Отсутствуют функции: " + missing.join(", ")
+      addMessage(
+        "Важно: это показатели JavaScript, а не вся свободная RAM телефона."
+      );
+    } else {
+      addMessage(
+        "Браузер не предоставляет performance.memory."
+      );
+
+      addMessage(
+        "Точную свободную RAM телефона через эту страницу узнать нельзя."
       );
     }
 
-    addMessage("✓ ai_model.js успешно подключён.");
-    addMessage("✓ Все 6 необходимых функций найдены.");
-    addMessage("✓ Импорт библиотеки выполнен.");
-    addMessage("Проверка завершена. Веса модели НЕ загружались.");
+    if (navigator.deviceMemory) {
+      addMessage(
+        "Оценка общего объёма RAM устройства: около " +
+        navigator.deviceMemory + " ГБ."
+      );
+    } else {
+      addMessage(
+        "Браузер не сообщает объём RAM устройства."
+      );
+    }
 
-    status.textContent = "● Модуль проверен";
-    status.style.color = "#45cf83";
+    addMessage("Проверка памяти завершена. Модель не запускалась.");
 
   } catch (error) {
-    addMessage("Ошибка проверки: " + error.message);
-
-    status.textContent = "● Ошибка проверки";
-    status.style.color = "#e45b5b";
-
-    console.error("MODULE CHECK ERROR:", error);
-
+    addMessage("Ошибка проверки памяти: " + error.message);
+    console.error(error);
   } finally {
     isChecking = false;
-    checkButton.disabled = false;
-    checkButton.textContent = "Проверить ИИ-модуль";
+    memoryButton.disabled = false;
+    memoryButton.textContent = "Проверить память";
   }
 }
 
@@ -169,7 +161,6 @@ async function loadAI() {
   if (aiModule || isLoading || isChecking) return;
 
   isLoading = true;
-
   loadAIButton.disabled = true;
   loadAIButton.textContent = "Загрузка...";
 
@@ -185,7 +176,6 @@ async function loadAI() {
 
   try {
     const module = await import("./ai_model.js?v=2");
-
     module.setProgressCallback(updateProgress);
 
     await module.loadModel();
@@ -207,14 +197,12 @@ async function loadAI() {
 
   } catch (error) {
     addMessage("Ошибка загрузки: " + error.message);
-
     loadingStage.textContent = "Ошибка загрузки";
 
     status.textContent = "● Ошибка загрузки";
     status.style.color = "#e45b5b";
 
     loadAIButton.textContent = "Повторить загрузку";
-
     console.error("AI ERROR:", error);
 
   } finally {
@@ -239,12 +227,10 @@ async function unloadAI() {
 
   try {
     await aiModule.unloadModel();
-
     aiModule = null;
 
     loadAIButton.disabled = false;
     loadAIButton.textContent = "Загрузить ИИ";
-
     unloadButton.disabled = true;
 
     loadingPanel.style.display = "none";
@@ -277,15 +263,62 @@ const checkButton = document.createElement("button");
 checkButton.textContent = "Проверить ИИ-модуль";
 checkButton.className = "launch";
 
+const memoryButton = document.createElement("button");
+memoryButton.textContent = "Проверить память";
+memoryButton.className = "launch";
+
 connectButton.parentNode.insertBefore(loadAIButton, connectButton);
 connectButton.parentNode.insertBefore(unloadButton, connectButton);
 connectButton.parentNode.insertBefore(stopButton, connectButton);
 connectButton.parentNode.insertBefore(checkButton, connectButton);
+connectButton.parentNode.insertBefore(memoryButton, connectButton);
 
 loadAIButton.addEventListener("click", loadAI);
 unloadButton.addEventListener("click", unloadAI);
 stopButton.addEventListener("click", stopAI);
 checkButton.addEventListener("click", checkAIModule);
+memoryButton.addEventListener("click", checkMemory);
+
+async function checkAIModule() {
+  if (isChecking || isLoading || isGenerating) return;
+
+  isChecking = true;
+  checkButton.disabled = true;
+  checkButton.textContent = "Проверка...";
+
+  try {
+    const module = await import("./ai_model.js?v=2");
+
+    const requiredFunctions = [
+      "setProgressCallback",
+      "loadModel",
+      "askAI",
+      "stopGeneration",
+      "unloadModel",
+      "isModelLoaded"
+    ];
+
+    const missing = requiredFunctions.filter(
+      name => typeof module[name] !== "function"
+    );
+
+    if (missing.length > 0) {
+      throw new Error("Отсутствуют функции: " + missing.join(", "));
+    }
+
+    addMessage("✓ ai_model.js подключён.");
+    addMessage("✓ Все 6 функций найдены.");
+    addMessage("✓ Веса модели не загружались.");
+
+  } catch (error) {
+    addMessage("Ошибка проверки: " + error.message);
+    console.error(error);
+  } finally {
+    isChecking = false;
+    checkButton.disabled = false;
+    checkButton.textContent = "Проверить ИИ-модуль";
+  }
+}
 
 sendButton.addEventListener("click", sendMessage);
 connectButton.addEventListener("click", connect);
