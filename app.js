@@ -1,5 +1,5 @@
 
-import testGPU from "./gpu_test.js?v=2";
+import testGPU from "./gpu_test.js?v=3";
 
 const status = document.getElementById("status");
 const chat = document.getElementById("chat");
@@ -14,27 +14,23 @@ const loadingFill = document.getElementById("loadingFill");
 const loadingStage = document.getElementById("loadingStage");
 
 let aiModule = null;
-let aiLoaded = false;
-let gpuChecking = false;
 let aiLoading = false;
+let gpuChecking = false;
 
 // --------------------------------------------------
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 // --------------------------------------------------
 
 function setStatus(message) {
-  if (status) {
-    status.textContent = message;
-  }
+  if (status) status.textContent = message;
 }
 
 function addMessage(message, type = "system") {
   if (!chat) return;
 
   const element = document.createElement("div");
-
   element.className = `message ${type}`;
-  element.textContent = message;
+  element.textContent = String(message);
 
   chat.appendChild(element);
   chat.scrollTop = chat.scrollHeight;
@@ -43,27 +39,14 @@ function addMessage(message, type = "system") {
 function setLoading(percent, message) {
   const value = Math.max(0, Math.min(100, percent));
 
-  if (loadingPanel) {
-    loadingPanel.style.display = "block";
-  }
-
-  if (loadingPercent) {
-    loadingPercent.textContent = `${value}%`;
-  }
-
-  if (loadingFill) {
-    loadingFill.style.width = `${value}%`;
-  }
-
-  if (loadingStage) {
-    loadingStage.textContent = message;
-  }
+  if (loadingPanel) loadingPanel.style.display = "block";
+  if (loadingPercent) loadingPercent.textContent = `${value}%`;
+  if (loadingFill) loadingFill.style.width = `${value}%`;
+  if (loadingStage) loadingStage.textContent = message;
 }
 
 function hideLoading() {
-  if (loadingPanel) {
-    loadingPanel.style.display = "none";
-  }
+  if (loadingPanel) loadingPanel.style.display = "none";
 }
 
 // --------------------------------------------------
@@ -78,7 +61,6 @@ function createButton(id, text) {
   button = document.createElement("button");
   button.id = id;
   button.textContent = text;
-
   button.style.margin = "5px";
   button.style.padding = "10px";
   button.style.borderRadius = "8px";
@@ -94,38 +76,15 @@ function createButton(id, text) {
   return button;
 }
 
-const loadButton = createButton(
-  "loadAIButton",
-  "Загрузить ИИ"
-);
-
-const unloadButton = createButton(
-  "unloadAIButton",
-  "Выгрузить ИИ"
-);
-
-const stopButton = createButton(
-  "stopAIButton",
-  "Остановить"
-);
-
-const checkAIButton = createButton(
-  "checkAIButton",
-  "Проверить ИИ-модуль"
-);
-
-const memoryButton = createButton(
-  "memoryButton",
-  "Проверить память"
-);
-
-const gpuButton = createButton(
-  "gpuButton",
-  "Проверить GPU"
-);
+const loadButton = createButton("loadAIButton", "Загрузить ИИ");
+const unloadButton = createButton("unloadAIButton", "Выгрузить ИИ");
+const stopButton = createButton("stopAIButton", "Остановить");
+const checkAIButton = createButton("checkAIButton", "Проверить ИИ-модуль");
+const memoryButton = createButton("memoryButton", "Проверить память");
+const gpuButton = createButton("gpuButton", "Проверить GPU");
 
 // --------------------------------------------------
-// ПРОВЕРКА GPU
+// КОМПЛЕКСНАЯ ПРОВЕРКА GPU
 // --------------------------------------------------
 
 async function checkGPU() {
@@ -137,7 +96,7 @@ async function checkGPU() {
   gpuChecking = true;
   gpuButton.disabled = true;
 
-  addMessage("Проверяю поддержку WebGPU...");
+  addMessage("Запускаю комплексную проверку GPU...");
 
   try {
     const result = await testGPU();
@@ -152,15 +111,11 @@ async function checkGPU() {
       addMessage("Производитель: " + result.vendor);
     }
 
-    if (result.success) {
-      addMessage(
-        "WebGPU доступен. Модель не запускалась."
-      );
-    } else {
-      addMessage(
-        "Проверка GPU не пройдена. Модель не запускалась."
-      );
-    }
+    addMessage(
+      result.success
+        ? "Комплексная проверка завершена успешно."
+        : "Комплексная проверка завершена с ошибками."
+    );
 
   } catch (error) {
     addMessage("Ошибка проверки GPU: " + error.message);
@@ -176,16 +131,14 @@ async function checkGPU() {
 // --------------------------------------------------
 
 function checkMemory() {
-  addMessage("Проверяю доступную информацию о памяти...");
+  addMessage("Проверяю информацию о памяти...");
 
   if (navigator.deviceMemory) {
     addMessage(
-      "Оценка общей RAM устройства: " +
-      navigator.deviceMemory +
-      " ГБ"
+      "Оценка общей RAM: " + navigator.deviceMemory + " ГБ"
     );
   } else {
-    addMessage("Браузер не сообщает объём RAM.");
+    addMessage("Объём RAM браузеру неизвестен.");
   }
 
   if (
@@ -196,19 +149,13 @@ function checkMemory() {
       performance.memory.jsHeapSizeLimit / 1024 / 1024;
 
     addMessage(
-      "Лимит JavaScript Heap: " +
-      Math.round(limit) +
-      " МБ"
+      "Лимит JavaScript Heap: " + Math.round(limit) + " МБ"
     );
   } else {
-    addMessage(
-      "Браузер не предоставляет данные JavaScript Heap."
-    );
+    addMessage("Информация о JavaScript Heap недоступна.");
   }
 
-  addMessage(
-    "Эти показатели не показывают точное количество свободной RAM."
-  );
+  addMessage("Эти значения не показывают свободную RAM.");
 }
 
 // --------------------------------------------------
@@ -216,7 +163,7 @@ function checkMemory() {
 // --------------------------------------------------
 
 async function checkAIModule() {
-  addMessage("Проверяю подключение ИИ-модуля...");
+  addMessage("Проверяю ИИ-модуль...");
 
   try {
     const module = await import("./ai_model.js?v=2");
@@ -235,9 +182,7 @@ async function checkAIModule() {
     );
 
     if (missing.length > 0) {
-      addMessage(
-        "Не найдены функции: " + missing.join(", ")
-      );
+      addMessage("Не найдены функции: " + missing.join(", "));
       return;
     }
 
@@ -248,9 +193,7 @@ async function checkAIModule() {
     addMessage("✓ Веса модели не загружались.");
 
   } catch (error) {
-    addMessage(
-      "Ошибка подключения ИИ-модуля: " + error.message
-    );
+    addMessage("Ошибка ИИ-модуля: " + error.message);
   }
 }
 
@@ -264,7 +207,7 @@ async function loadAI() {
     return;
   }
 
-  if (aiLoaded && aiModule?.isModelLoaded()) {
+  if (aiModule?.isModelLoaded()) {
     addMessage("ИИ уже загружен.");
     return;
   }
@@ -277,7 +220,7 @@ async function loadAI() {
       aiModule = await import("./ai_model.js?v=2");
     }
 
-    aiModule.setProgressCallback((data) => {
+    aiModule.setProgressCallback(data => {
       const percent =
         typeof data.progress === "number"
           ? data.progress
@@ -295,20 +238,12 @@ async function loadAI() {
 
     await aiModule.loadModel();
 
-    aiLoaded = true;
-
     setLoading(100, "Модель готова!");
-
     addMessage("ИИ успешно загружен!");
 
   } catch (error) {
-    aiLoaded = false;
-
     hideLoading();
-
-    addMessage(
-      "Ошибка загрузки: " + error.message
-    );
+    addMessage("Ошибка загрузки: " + error.message);
 
   } finally {
     aiLoading = false;
@@ -328,17 +263,11 @@ async function unloadAI() {
 
   try {
     await aiModule.unloadModel();
-
-    aiLoaded = false;
-
     hideLoading();
-
     addMessage("ИИ выгружен.");
 
   } catch (error) {
-    addMessage(
-      "Ошибка выгрузки: " + error.message
-    );
+    addMessage("Ошибка выгрузки: " + error.message);
   }
 }
 
@@ -353,7 +282,6 @@ function stopAI() {
   }
 
   aiModule.stopGeneration();
-
   addMessage("Отправлен запрос на остановку генерации.");
 }
 
@@ -369,7 +297,6 @@ async function sendMessage() {
   if (!message) return;
 
   addMessage(message, "user");
-
   input.value = "";
 
   if (!aiModule || !aiModule.isModelLoaded()) {
@@ -378,16 +305,14 @@ async function sendMessage() {
   }
 
   try {
-    addMessage("Лара формирует ответ...", "system");
+    addMessage("Лара формирует ответ...");
 
     const answer = await aiModule.askAI(message);
 
     addMessage(answer, "assistant");
 
   } catch (error) {
-    addMessage(
-      "Ошибка ответа: " + error.message
-    );
+    addMessage("Ошибка ответа: " + error.message);
   }
 }
 
@@ -395,14 +320,12 @@ async function sendMessage() {
 // ПОДКЛЮЧЕНИЕ ТЕЛЕФОНА
 // --------------------------------------------------
 
-async function connect() {
-  addMessage(
-    "Функция подключения телефона пока не настроена."
-  );
+function connect() {
+  addMessage("Подключение телефона пока не реализовано.");
 }
 
 // --------------------------------------------------
-// ОБРАБОТЧИКИ КНОПОК
+// ОБРАБОТЧИКИ СОБЫТИЙ
 // --------------------------------------------------
 
 if (sendButton) {
@@ -410,7 +333,7 @@ if (sendButton) {
 }
 
 if (input) {
-  input.addEventListener("keydown", (event) => {
+  input.addEventListener("keydown", event => {
     if (event.key === "Enter") {
       sendMessage();
     }
@@ -424,21 +347,9 @@ if (connectButton) {
 loadButton.addEventListener("click", loadAI);
 unloadButton.addEventListener("click", unloadAI);
 stopButton.addEventListener("click", stopAI);
-
-checkAIButton.addEventListener(
-  "click",
-  checkAIModule
-);
-
-memoryButton.addEventListener(
-  "click",
-  checkMemory
-);
-
-gpuButton.addEventListener(
-  "click",
-  checkGPU
-);
+checkAIButton.addEventListener("click", checkAIModule);
+memoryButton.addEventListener("click", checkMemory);
+gpuButton.addEventListener("click", checkGPU);
 
 // --------------------------------------------------
 // ЗАПУСК
