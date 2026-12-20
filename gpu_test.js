@@ -1,320 +1,454 @@
 
-async function testGPU() {
-  let adapter = null;
-  let device = null;
-  let bufferA = null;
-  let bufferB = null;
-  let bufferResult = null;
-  let readBuffer = null;
+import testGPU from "./gpu_test.js?v=3";
 
-  const results = [];
-  const startTime = performance.now();
+const status = document.getElementById("status");
+const chat = document.getElementById("chat");
+const input = document.getElementById("command");
 
-  function check(name, success, details = "") {
-    results.push({
-      name,
-      success,
-      details
-    });
-  }
+const sendButton = document.getElementById("sendButton");
+const connectButton = document.getElementById("connectButton");
 
-  function errorText(error) {
-    return error?.message || String(error);
-  }
+const loadingPanel = document.getElementById("loadingPanel");
+const loadingPercent = document.getElementById("loadingPercent");
+const loadingFill = document.getElementById("loadingFill");
+const loadingStage = document.getElementById("loadingStage");
 
-  try {
-    // 1. Проверка WebGPU
-    if (!navigator.gpu) {
-      throw new Error("WebGPU не поддерживается браузером.");
-    }
+let aiModule = null;
+let aiLoading = false;
+let gpuChecking = false;
 
-    check("WebGPU", true, "API доступен");
+// --------------------------------------------------
+// ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+// --------------------------------------------------
 
-    // 2. Получение адаптера
-    adapter = await navigator.gpu.requestAdapter();
-
-    if (!adapter) {
-      throw new Error("GPU-адаптер не найден.");
-    }
-
-    check("GPU-адаптер", true, "Адаптер обнаружен");
-
-    // 3. Информация об устройстве
-    const info = adapter.info || {};
-
-    check(
-      "Информация GPU",
-      true,
-      `Производитель: ${info.vendor || "Неизвестен"}; ` +
-      `Название: ${info.description || "Недоступно"}`
-    );
-
-    // 4. Поддерживаемые функции
-    const features = [...adapter.features];
-
-    check(
-      "Функции GPU",
-      true,
-      features.length
-        ? features.join(", ")
-        : "Список пуст"
-    );
-
-    // 5. Проверка shader-f16
-    check(
-      "16-битные вычисления",
-      adapter.features.has("shader-f16"),
-      adapter.features.has("shader-f16")
-        ? "shader-f16 поддерживается"
-        : "shader-f16 не поддерживается"
-    );
-
-    // 6. Ограничения
-    const limits = adapter.limits;
-
-    check(
-      "Ограничения GPU",
-      true,
-      JSON.stringify({
-        maxBufferSize: limits.maxBufferSize,
-        maxStorageBufferBindingSize:
-          limits.maxStorageBufferBindingSize,
-        maxComputeWorkgroupStorageSize:
-          limits.maxComputeWorkgroupStorageSize,
-        maxComputeInvocationsPerWorkgroup:
-          limits.maxComputeInvocationsPerWorkgroup,
-        maxComputeWorkgroupsPerDimension:
-          limits.maxComputeWorkgroupsPerDimension
-      }, null, 2)
-    );
-
-    // 7. Создание GPU-устройства
-    device = await adapter.requestDevice();
-
-    check(
-      "Создание GPU-устройства",
-      true,
-      "Устройство успешно создано"
-    );
-
-    // 8. Создание небольших буферов
-    const inputA = new Float32Array([2, 4, 6, 8]);
-    const inputB = new Float32Array([1, 3, 5, 7]);
-
-    const bufferSize = inputA.byteLength;
-
-    bufferA = device.createBuffer({
-      size: bufferSize,
-      usage:
-        GPUBufferUsage.STORAGE |
-        GPUBufferUsage.COPY_DST
-    });
-
-    bufferB = device.createBuffer({
-      size: bufferSize,
-      usage:
-        GPUBufferUsage.STORAGE |
-        GPUBufferUsage.COPY_DST
-    });
-
-    bufferResult = device.createBuffer({
-      size: bufferSize,
-      usage:
-        GPUBufferUsage.STORAGE |
-        GPUBufferUsage.COPY_SRC
-    });
-
-    readBuffer = device.createBuffer({
-      size: bufferSize,
-      usage:
-        GPUBufferUsage.COPY_DST |
-        GPUBufferUsage.MAP_READ
-    });
-
-    device.queue.writeBuffer(bufferA, 0, inputA);
-    device.queue.writeBuffer(bufferB, 0, inputB);
-
-    check(
-      "Создание буферов",
-      true,
-      "Четыре небольших буфера созданы"
-    );
-
-    // 9. Вычислительный шейдер
-    const shaderCode = `
-      @group(0) @binding(0)
-      var<storage, read> a: array<f32>;
-
-      @group(0) @binding(1)
-      var<storage, read> b: array<f32>;
-
-      @group(0) @binding(2)
-      var<storage, read_write> result: array<f32>;
-
-      @compute @workgroup_size(4)
-      fn main(@builtin(global_invocation_id) id: vec3<u32>) {
-        let i = id.x;
-
-        if (i < 4u) {
-          result[i] = a[i] + b[i];
-        }
-      }
-    `;
-
-    const shader = device.createShaderModule({
-      code: shaderCode
-    });
-
-    const pipeline = device.createComputePipeline({
-      layout: "auto",
-      compute: {
-        module: shader,
-        entryPoint: "main"
-      }
-    });
-
-    const bindGroup = device.createBindGroup({
-      layout: pipeline.getBindGroupLayout(0),
-      entries: [
-        {
-          binding: 0,
-          resource: { buffer: bufferA }
-        },
-        {
-          binding: 1,
-          resource: { buffer: bufferB }
-        },
-        {
-          binding: 2,
-          resource: { buffer: bufferResult }
-        }
-      ]
-    });
-
-    const encoder = device.createCommandEncoder();
-
-    const pass = encoder.beginComputePass();
-
-    pass.setPipeline(pipeline);
-    pass.setBindGroup(0, bindGroup);
-    pass.dispatchWorkgroups(1);
-    pass.end();
-
-    encoder.copyBufferToBuffer(
-      bufferResult,
-      0,
-      readBuffer,
-      0,
-      bufferSize
-    );
-
-    device.queue.submit([encoder.finish()]);
-
-    check(
-      "Вычислительный шейдер",
-      true,
-      "Команда вычисления отправлена GPU"
-    );
-
-    // Читаем результат
-    await device.queue.onSubmittedWorkDone();
-
-    await readBuffer.mapAsync(GPUMapMode.READ);
-
-    const data = new Float32Array(
-      readBuffer.getMappedRange().slice(0)
-    );
-
-    const expected = [3, 7, 11, 15];
-
-    const calculationPassed = expected.every(
-      (value, index) => data[index] === value
-    );
-
-    check(
-      "Результат вычислений",
-      calculationPassed,
-      `Получено: ${Array.from(data).join(", ")}`
-    );
-
-    readBuffer.unmap();
-
-    // 10. Проверка ошибок GPU
-    device.pushErrorScope("validation");
-
-    const validationError =
-      await device.popErrorScope();
-
-    check(
-      "Проверка ошибок GPU",
-      validationError === null,
-      validationError
-        ? errorText(validationError)
-        : "Ошибок в проверенной операции нет"
-    );
-
-    const elapsed = Math.round(
-      performance.now() - startTime
-    );
-
-    const passed = results.filter(
-      item => item.success
-    ).length;
-
-    const report = results.map((item, index) => {
-      return (
-        `${index + 1}. ${item.success ? "✓" : "✗"} ` +
-        `${item.name}\n${item.details}`
-      );
-    }).join("\n\n");
-
-    return {
-      success: results.every(item => item.success),
-      available: true,
-      gpu: info.description || "Название недоступно",
-      vendor: info.vendor || "Неизвестен",
-      message:
-        "КОМПЛЕКСНАЯ ПРОВЕРКА GPU\n\n" +
-        report +
-        `\n\nИТОГ: ${passed}/${results.length} проверок успешно` +
-        `\nВремя проверки: ${elapsed} мс` +
-        "\nМодель ИИ не запускалась."
-    };
-
-  } catch (error) {
-    results.push({
-      name: "Общая ошибка",
-      success: false,
-      details: errorText(error)
-    });
-
-    return {
-      success: false,
-      available: !!device,
-      message:
-        "ПРОВЕРКА GPU ПРЕРВАНА\n\n" +
-        results.map(item =>
-          `${item.success ? "✓" : "✗"} ${item.name}\n${item.details}`
-        ).join("\n\n") +
-        "\n\nМодель ИИ не запускалась."
-    };
-
-  } finally {
-    for (const buffer of [
-      bufferA,
-      bufferB,
-      bufferResult,
-      readBuffer
-    ]) {
-      if (buffer) {
-        buffer.destroy();
-      }
-    }
-
-    if (device) {
-      device.destroy();
-    }
+function setStatus(message) {
+  if (status) {
+    status.textContent = message;
   }
 }
 
-export default testGPU;
+function addMessage(message, type = "system") {
+  if (!chat) return;
+
+  const element = document.createElement("div");
+
+  element.className = `message ${type}`;
+  element.textContent = String(message);
+
+  chat.appendChild(element);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function setLoading(percent, message) {
+  const value = Math.max(0, Math.min(100, percent));
+
+  if (loadingPanel) {
+    loadingPanel.style.display = "block";
+  }
+
+  if (loadingPercent) {
+    loadingPercent.textContent = `${value}%`;
+  }
+
+  if (loadingFill) {
+    loadingFill.style.width = `${value}%`;
+  }
+
+  if (loadingStage) {
+    loadingStage.textContent = message;
+  }
+}
+
+function hideLoading() {
+  if (loadingPanel) {
+    loadingPanel.style.display = "none";
+  }
+}
+
+// --------------------------------------------------
+// СОЗДАНИЕ КНОПОК
+// --------------------------------------------------
+
+function createButton(id, text) {
+  let button = document.getElementById(id);
+
+  if (button) return button;
+
+  button = document.createElement("button");
+  button.id = id;
+  button.textContent = text;
+
+  button.style.margin = "5px";
+  button.style.padding = "10px";
+  button.style.borderRadius = "8px";
+  button.style.cursor = "pointer";
+
+  const container =
+    connectButton?.parentElement ||
+    sendButton?.parentElement ||
+    document.body;
+
+  container.appendChild(button);
+
+  return button;
+}
+
+const loadButton = createButton(
+  "loadAIButton",
+  "Загрузить ИИ"
+);
+
+const unloadButton = createButton(
+  "unloadAIButton",
+  "Выгрузить ИИ"
+);
+
+const stopButton = createButton(
+  "stopAIButton",
+  "Остановить"
+);
+
+const checkAIButton = createButton(
+  "checkAIButton",
+  "Проверить ИИ-модуль"
+);
+
+const memoryButton = createButton(
+  "memoryButton",
+  "Проверить память"
+);
+
+const gpuButton = createButton(
+  "gpuButton",
+  "Проверить GPU"
+);
+
+// --------------------------------------------------
+// КОМПЛЕКСНАЯ ПРОВЕРКА GPU
+// --------------------------------------------------
+
+async function checkGPU() {
+  if (gpuChecking) {
+    addMessage("Проверка GPU уже выполняется.");
+    return;
+  }
+
+  gpuChecking = true;
+  gpuButton.disabled = true;
+
+  addMessage("Запускаю комплексную проверку GPU...");
+
+  try {
+    const result = await testGPU();
+
+    addMessage(result.message);
+
+    if (result.gpu) {
+      addMessage("GPU: " + result.gpu);
+    }
+
+    if (result.vendor) {
+      addMessage("Производитель: " + result.vendor);
+    }
+
+    if (result.success) {
+      addMessage("Комплексная проверка завершена успешно.");
+    } else {
+      addMessage("Комплексная проверка завершена с ошибками.");
+    }
+
+  } catch (error) {
+    addMessage(
+      "Ошибка проверки GPU: " + error.message
+    );
+
+  } finally {
+    gpuChecking = false;
+    gpuButton.disabled = false;
+  }
+}
+
+// --------------------------------------------------
+// ПРОВЕРКА ПАМЯТИ
+// --------------------------------------------------
+
+function checkMemory() {
+  addMessage("Проверяю информацию о памяти...");
+
+  if (navigator.deviceMemory) {
+    addMessage(
+      "Оценка общей RAM: " +
+      navigator.deviceMemory +
+      " ГБ"
+    );
+  } else {
+    addMessage("Объём RAM браузеру неизвестен.");
+  }
+
+  if (
+    performance.memory &&
+    performance.memory.jsHeapSizeLimit
+  ) {
+    const limit =
+      performance.memory.jsHeapSizeLimit /
+      1024 /
+      1024;
+
+    addMessage(
+      "Лимит JavaScript Heap: " +
+      Math.round(limit) +
+      " МБ"
+    );
+  } else {
+    addMessage(
+      "Информация о JavaScript Heap недоступна."
+    );
+  }
+
+  addMessage(
+    "Эти значения не показывают свободную RAM."
+  );
+}
+
+// --------------------------------------------------
+// ПРОВЕРКА ИИ-МОДУЛЯ
+// --------------------------------------------------
+
+async function checkAIModule() {
+  addMessage("Проверяю ИИ-модуль...");
+
+  try {
+    const module = await import("./ai_model.js?v=2");
+
+    const requiredFunctions = [
+      "loadModel",
+      "askAI",
+      "stopGeneration",
+      "unloadModel",
+      "isModelLoaded",
+      "setProgressCallback"
+    ];
+
+    const missing = requiredFunctions.filter(
+      name => typeof module[name] !== "function"
+    );
+
+    if (missing.length > 0) {
+      addMessage(
+        "Не найдены функции: " +
+        missing.join(", ")
+      );
+      return;
+    }
+
+    aiModule = module;
+
+    addMessage("✓ ai_model.js подключён.");
+    addMessage("✓ Все 6 функций найдены.");
+    addMessage("✓ Веса модели не загружались.");
+
+  } catch (error) {
+    addMessage(
+      "Ошибка ИИ-модуля: " + error.message
+    );
+  }
+}
+
+// --------------------------------------------------
+// ЗАГРУЗКА ИИ
+// --------------------------------------------------
+
+async function loadAI() {
+  if (aiLoading) {
+    addMessage("Загрузка уже выполняется.");
+    return;
+  }
+
+  if (aiModule?.isModelLoaded()) {
+    addMessage("ИИ уже загружен.");
+    return;
+  }
+
+  aiLoading = true;
+  loadButton.disabled = true;
+
+  try {
+    if (!aiModule) {
+      aiModule = await import("./ai_model.js?v=2");
+    }
+
+    aiModule.setProgressCallback(data => {
+      const percent =
+        typeof data.progress === "number"
+          ? data.progress
+          : 0;
+
+      setLoading(
+        percent,
+        data.status || "Подготовка модели..."
+      );
+    });
+
+    setLoading(0, "Начинаю загрузку ИИ...");
+
+    addMessage("Начинаю загрузку SmolLM2 135M...");
+
+    await aiModule.loadModel();
+
+    addMessage("ИИ успешно загружен!");
+
+    setLoading(100, "Модель готова!");
+
+  } catch (error) {
+    hideLoading();
+
+    addMessage(
+      "Ошибка загрузки: " + error.message
+    );
+
+  } finally {
+    aiLoading = false;
+    loadButton.disabled = false;
+  }
+}
+
+// --------------------------------------------------
+// ВЫГРУЗКА ИИ
+// --------------------------------------------------
+
+async function unloadAI() {
+  if (!aiModule) {
+    addMessage("ИИ-модуль ещё не подключён.");
+    return;
+  }
+
+  try {
+    await aiModule.unloadModel();
+
+    hideLoading();
+
+    addMessage("ИИ выгружен.");
+
+  } catch (error) {
+    addMessage(
+      "Ошибка выгрузки: " + error.message
+    );
+  }
+}
+
+// --------------------------------------------------
+// ОСТАНОВКА ГЕНЕРАЦИИ
+// --------------------------------------------------
+
+function stopAI() {
+  if (!aiModule) {
+    addMessage("ИИ-модуль ещё не подключён.");
+    return;
+  }
+
+  aiModule.stopGeneration();
+
+  addMessage(
+    "Отправлен запрос на остановку генерации."
+  );
+}
+
+// --------------------------------------------------
+// ОТПРАВКА СООБЩЕНИЙ
+// --------------------------------------------------
+
+async function sendMessage() {
+  if (!input) return;
+
+  const message = input.value.trim();
+
+  if (!message) return;
+
+  addMessage(message, "user");
+
+  input.value = "";
+
+  if (!aiModule || !aiModule.isModelLoaded()) {
+    addMessage("Сначала загрузи ИИ.");
+    return;
+  }
+
+  try {
+    addMessage("Лара формирует ответ...");
+
+    const answer = await aiModule.askAI(message);
+
+    addMessage(answer, "assistant");
+
+  } catch (error) {
+    addMessage(
+      "Ошибка ответа: " + error.message
+    );
+  }
+}
+
+// --------------------------------------------------
+// ПОДКЛЮЧЕНИЕ ТЕЛЕФОНА
+// --------------------------------------------------
+
+function connect() {
+  addMessage(
+    "Подключение телефона пока не реализовано."
+  );
+}
+
+// --------------------------------------------------
+// ОБРАБОТЧИКИ СОБЫТИЙ
+// --------------------------------------------------
+
+if (sendButton) {
+  sendButton.addEventListener(
+    "click",
+    sendMessage
+  );
+}
+
+if (input) {
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      sendMessage();
+    }
+  });
+}
+
+if (connectButton) {
+  connectButton.addEventListener(
+    "click",
+    connect
+  );
+}
+
+loadButton.addEventListener("click", loadAI);
+unloadButton.addEventListener("click", unloadAI);
+stopButton.addEventListener("click", stopAI);
+
+checkAIButton.addEventListener(
+  "click",
+  checkAIModule
+);
+
+memoryButton.addEventListener(
+  "click",
+  checkMemory
+);
+
+gpuButton.addEventListener(
+  "click",
+  checkGPU
+);
+
+// --------------------------------------------------
+// ЗАПУСК PHONE CONTROL
+// --------------------------------------------------
+
+hideLoading();
+
+setStatus("PHONE CONTROL 1.0.0");
+
+addMessage("PHONE CONTROL запущен.");
+addMessage("Ожидаю команду...");
