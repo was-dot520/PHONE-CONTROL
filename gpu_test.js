@@ -1,31 +1,27 @@
 
 async function testGPU() {
+  let device = null;
+
   try {
     if (!navigator.gpu) {
-      return {
-        success: false,
-        available: false,
-        message: "WebGPU не поддерживается браузером."
-      };
+      throw new Error("WebGPU недоступен");
     }
 
     const adapter = await navigator.gpu.requestAdapter();
 
     if (!adapter) {
-      return {
-        success: false,
-        available: false,
-        message: "WebGPU найден, но адаптер GPU недоступен."
-      };
+      throw new Error("GPU-адаптер не найден");
     }
+
+    device = await adapter.requestDevice();
 
     const info = adapter.info || {};
 
     return {
       success: true,
       available: true,
-      message: "WebGPU успешно обнаружен!",
-      gpu: info.description || info.device || "Информация недоступна",
+      message: "GPU-устройство успешно создано!",
+      gpu: info.description || "Название недоступно",
       vendor: info.vendor || "Неизвестен"
     };
 
@@ -33,8 +29,13 @@ async function testGPU() {
     return {
       success: false,
       available: false,
-      message: "Ошибка проверки WebGPU: " + error.message
+      message: "Ошибка GPU: " + error.message
     };
+
+  } finally {
+    if (device) {
+      device.destroy();
+    }
   }
 }
 
