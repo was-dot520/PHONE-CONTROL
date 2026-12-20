@@ -1,7 +1,8 @@
 
 import {
   pipeline,
-  env
+  env,
+  InterruptableStoppingCriteria
 } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
 env.allowLocalModels = false;
@@ -14,6 +15,8 @@ let generator = null;
 let loading = false;
 let generating = false;
 let progressCallback = null;
+
+const stoppingCriteria = new InterruptableStoppingCriteria();
 
 export function setProgressCallback(callback) {
   progressCallback = callback;
@@ -93,6 +96,7 @@ export async function askAI(message) {
   }
 
   generating = true;
+  stoppingCriteria.reset();
 
   try {
     const messages = [
@@ -101,7 +105,7 @@ export async function askAI(message) {
         content:
           "Ты Лара, ИИ-помощница PHONE CONTROL. " +
           "Отвечай на русском языке. " +
-          "Отвечай понятно, коротко и по существу. " +
+          "Отвечай коротко и по существу. " +
           "Не повторяй одно и то же."
       },
       {
@@ -114,19 +118,26 @@ export async function askAI(message) {
       max_new_tokens: 24,
       do_sample: false,
       repetition_penalty: 1.2,
-      no_repeat_ngram_size: 3
+      no_repeat_ngram_size: 3,
+      stopping_criteria: [stoppingCriteria]
     });
 
     const generated = result[0].generated_text;
 
     if (Array.isArray(generated)) {
-      return generated.at(-1).content;
+      return generated.at(-1)?.content || "Генерация остановлена.";
     }
 
-    return generated;
+    return generated || "Генерация остановлена.";
 
   } finally {
     generating = false;
+  }
+}
+
+export function stopGeneration() {
+  if (generating) {
+    stoppingCriteria.interrupt();
   }
 }
 
@@ -135,9 +146,7 @@ export async function unloadModel() {
     throw new Error("Дождись завершения текущей операции");
   }
 
-  if (!generator) {
-    return true;
-  }
+  if (!generator) return true;
 
   const model = generator;
   generator = null;
