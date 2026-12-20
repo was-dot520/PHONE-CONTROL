@@ -75,11 +75,6 @@ async function sendMessage() {
 function stopAI() {
   if (!isGenerating || !aiModule) return;
 
-  if (typeof aiModule.stopGeneration !== "function") {
-    addMessage("Остановка не поддерживается.");
-    return;
-  }
-
   aiModule.stopGeneration();
   stopButton.disabled = true;
   addMessage("Команда остановки отправлена.");
@@ -92,11 +87,33 @@ function connect() {
 }
 
 async function checkGPU() {
+  if (isChecking || isLoading || isGenerating) return;
+
+  isChecking = true;
+  gpuButton.disabled = true;
+  gpuButton.textContent = "Проверка GPU...";
+
   try {
+    addMessage("Проверяю поддержку WebGPU...");
+
     const result = await testGPU();
-    addMessage("Режим: " + result.message);
+
+    addMessage(result.message);
+
+    if (result.available) {
+      addMessage("GPU: " + result.gpu);
+      addMessage("Производитель: " + result.vendor);
+      addMessage("WebGPU доступен. Модель не запускалась.");
+    } else {
+      addMessage("WebGPU недоступен. Модель не запускалась.");
+    }
+
   } catch (error) {
-    addMessage("Ошибка проверки режима: " + error.message);
+    addMessage("Ошибка проверки GPU: " + error.message);
+  } finally {
+    isChecking = false;
+    gpuButton.disabled = false;
+    gpuButton.textContent = "Проверить GPU";
   }
 }
 
@@ -107,49 +124,43 @@ async function checkMemory() {
   memoryButton.disabled = true;
   memoryButton.textContent = "Проверка...";
 
-  addMessage("Проверяю доступную браузеру информацию о памяти...");
-
   try {
     if (performance.memory) {
       const memory = performance.memory;
 
-      const used = (memory.usedJSHeapSize / 1024 / 1024).toFixed(1);
-      const total = (memory.totalJSHeapSize / 1024 / 1024).toFixed(1);
-      const limit = (memory.jsHeapSizeLimit / 1024 / 1024).toFixed(1);
-
-      addMessage("Используется JS-памяти: " + used + " МБ");
-      addMessage("Выделено JS-памяти: " + total + " МБ");
-      addMessage("Лимит JS-памяти браузера: " + limit + " МБ");
+      addMessage(
+        "Используется JS-памяти: " +
+        (memory.usedJSHeapSize / 1024 / 1024).toFixed(1) + " МБ"
+      );
 
       addMessage(
-        "Важно: это показатели JavaScript, а не вся свободная RAM телефона."
+        "Выделено JS-памяти: " +
+        (memory.totalJSHeapSize / 1024 / 1024).toFixed(1) + " МБ"
       );
+
+      addMessage(
+        "Лимит JS-памяти браузера: " +
+        (memory.jsHeapSizeLimit / 1024 / 1024).toFixed(1) + " МБ"
+      );
+
+      addMessage("Это не показатель свободной RAM телефона.");
     } else {
-      addMessage(
-        "Браузер не предоставляет performance.memory."
-      );
-
-      addMessage(
-        "Точную свободную RAM телефона через эту страницу узнать нельзя."
-      );
+      addMessage("Браузер не предоставляет performance.memory.");
     }
 
     if (navigator.deviceMemory) {
       addMessage(
-        "Оценка общего объёма RAM устройства: около " +
+        "Оценка общего объёма RAM: около " +
         navigator.deviceMemory + " ГБ."
       );
     } else {
-      addMessage(
-        "Браузер не сообщает объём RAM устройства."
-      );
+      addMessage("Объём RAM устройству браузер не сообщает.");
     }
 
     addMessage("Проверка памяти завершена. Модель не запускалась.");
 
   } catch (error) {
     addMessage("Ошибка проверки памяти: " + error.message);
-    console.error(error);
   } finally {
     isChecking = false;
     memoryButton.disabled = false;
@@ -267,17 +278,23 @@ const memoryButton = document.createElement("button");
 memoryButton.textContent = "Проверить память";
 memoryButton.className = "launch";
 
+const gpuButton = document.createElement("button");
+gpuButton.textContent = "Проверить GPU";
+gpuButton.className = "launch";
+
 connectButton.parentNode.insertBefore(loadAIButton, connectButton);
 connectButton.parentNode.insertBefore(unloadButton, connectButton);
 connectButton.parentNode.insertBefore(stopButton, connectButton);
 connectButton.parentNode.insertBefore(checkButton, connectButton);
 connectButton.parentNode.insertBefore(memoryButton, connectButton);
+connectButton.parentNode.insertBefore(gpuButton, connectButton);
 
 loadAIButton.addEventListener("click", loadAI);
 unloadButton.addEventListener("click", unloadAI);
 stopButton.addEventListener("click", stopAI);
 checkButton.addEventListener("click", checkAIModule);
 memoryButton.addEventListener("click", checkMemory);
+gpuButton.addEventListener("click", checkGPU);
 
 async function checkAIModule() {
   if (isChecking || isLoading || isGenerating) return;
@@ -312,7 +329,6 @@ async function checkAIModule() {
 
   } catch (error) {
     addMessage("Ошибка проверки: " + error.message);
-    console.error(error);
   } finally {
     isChecking = false;
     checkButton.disabled = false;
@@ -330,5 +346,3 @@ input.addEventListener("keydown", (event) => {
 });
 
 addMessage("Система JavaScript успешно запущена.");
-
-checkGPU();
