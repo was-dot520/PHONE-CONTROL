@@ -4,7 +4,6 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
   <title>PHONE CONTROL</title>
 
   <style>
@@ -33,7 +32,7 @@
 
     #status {
       margin-bottom: 16px;
-      color: #e45b5b;
+      color: #45cf83;
     }
 
     .screen {
@@ -104,6 +103,7 @@
       margin-bottom: 8px;
       overflow-wrap: anywhere;
       font-size: 14px;
+      white-space: pre-wrap;
     }
 
     .input-row {
@@ -138,14 +138,28 @@
       cursor: not-allowed;
     }
 
-    .launch {
-      width: 100%;
-      margin-bottom: 8px;
+    #controls {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 12px;
     }
 
-    #sendButton {
-      min-width: 48px;
-      font-size: 19px;
+    #controls button {
+      width: 100%;
+      min-height: 44px;
+    }
+
+    #connectButton {
+      grid-column: 1 / -1;
+    }
+
+    #gpuButton {
+      border-color: #347dba;
+    }
+
+    #stopGPUButton {
+      border-color: #b94b4b;
     }
 
     footer {
@@ -177,7 +191,6 @@
     <div id="loadingPanel">
       <div id="loadingStage">Подготовка...</div>
       <div id="loadingPercent">0%</div>
-
       <div class="progress-track">
         <div id="loadingFill"></div>
       </div>
@@ -186,27 +199,25 @@
     <div id="chat"></div>
 
     <div class="input-row">
-      <input
-        id="command"
-        type="text"
-        placeholder="Напиши команду..."
-      >
+      <input id="command" type="text" placeholder="Напиши команду...">
       <button id="sendButton">➤</button>
     </div>
 
     <div id="controls">
-      <button id="connectButton" class="launch">
-        Подключить телефон
-      </button>
+      <button id="connectButton">Подключить телефон</button>
+      <button id="loadAIButton">Загрузить ИИ</button>
+      <button id="unloadAIButton">Выгрузить ИИ</button>
+      <button id="stopAIButton">Остановить ИИ</button>
+      <button id="checkAIButton">Проверить ИИ-модуль</button>
+      <button id="memoryButton">Проверить память</button>
+      <button id="gpuButton">Проверить GPU</button>
+      <button id="stopGPUButton" disabled>Остановить GPU-тест</button>
     </div>
 
-    <footer>
-      PHONE CONTROL 1.0.0
-    </footer>
+    <footer>PHONE CONTROL 1.0.0</footer>
 
   </main>
 
-  <script type="module" src="app.js?v=6"></script>
-
+  <script type="module" src="app.js?v=7"></script>
 </body>
 </html>
