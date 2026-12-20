@@ -35,10 +35,7 @@ function updateProgress(data) {
     data.status || "Загрузка модели...";
 
   if (typeof data.progress === "number") {
-    const value = Math.max(
-      0,
-      Math.min(100, data.progress)
-    );
+    const value = Math.max(0, Math.min(100, data.progress));
 
     loadingPercent.textContent = value + "%";
     loadingFill.style.width = value + "%";
@@ -65,7 +62,6 @@ async function sendMessage() {
 
   try {
     const answer = await aiModule.askAI(text);
-
     addMessage("ИИ: " + answer);
   } catch (error) {
     addMessage("Ошибка ИИ: " + error.message);
@@ -80,35 +76,17 @@ function connect() {
   status.textContent = "● Ожидание подключения";
   status.style.color = "#f0ad4e";
 
-  addMessage(
-    "PHONE CONTROL: Ожидание подключения телефона."
-  );
+  addMessage("PHONE CONTROL: Ожидание подключения телефона.");
 }
 
 async function checkGPU() {
-  addMessage("Проверка WebGPU...");
+  const result = await testGPU();
 
-  try {
-    const result = await testGPU();
-
-    if (!result.success) {
-      throw new Error(result.message);
-    }
-
-    addMessage("GPU: WebGPU успешно запущен!");
-  } catch (error) {
-    addMessage("Ошибка GPU: " + error.message);
-    console.error(error);
-  }
+  addMessage("Режим: " + result.message);
 }
 
 async function loadAI() {
-  if (aiModule) {
-    addMessage("ИИ уже загружен.");
-    return;
-  }
-
-  if (isLoading) return;
+  if (aiModule || isLoading) return;
 
   isLoading = true;
   loadAIButton.disabled = true;
@@ -120,9 +98,9 @@ async function loadAI() {
   loadingPanel.style.display = "block";
   loadingPercent.textContent = "0%";
   loadingFill.style.width = "0%";
-  loadingStage.textContent = "Подготовка загрузки...";
+  loadingStage.textContent = "Подготовка CPU...";
 
-  addMessage("Начинаю загрузку Qwen3 0.6B...");
+  addMessage("Начинаю загрузку SmolLM2 135M...");
 
   try {
     const module = await import("./ai_model.js");
@@ -138,17 +116,19 @@ async function loadAI() {
       progress: 100
     });
 
-    addMessage("ИИ успешно загружен! Можешь задавать вопросы.");
+    addMessage("ИИ готов! Можешь задавать вопросы.");
 
     status.textContent = "● ИИ готов";
     status.style.color = "#45cf83";
 
     loadAIButton.textContent = "ИИ загружен";
-  } catch (error) {
-    addMessage("Ошибка загрузки ИИ: " + error.message);
 
-    loadingStage.textContent =
-      "Ошибка: " + error.message;
+    unloadButton.disabled = false;
+
+  } catch (error) {
+    addMessage("Ошибка загрузки: " + error.message);
+
+    loadingStage.textContent = "Ошибка загрузки";
 
     status.textContent = "● Ошибка загрузки";
     status.style.color = "#e45b5b";
@@ -156,6 +136,7 @@ async function loadAI() {
     loadAIButton.textContent = "Повторить загрузку";
 
     console.error("AI ERROR:", error);
+
   } finally {
     isLoading = false;
 
@@ -165,17 +146,65 @@ async function loadAI() {
   }
 }
 
-const loadAIButton = document.createElement("button");
+async function unloadAI() {
+  if (isLoading || isGenerating) {
+    addMessage("Сначала дождись завершения текущей операции.");
+    return;
+  }
 
+  if (!aiModule) {
+    addMessage("ИИ ещё не загружен.");
+    return;
+  }
+
+  if (typeof aiModule.unloadModel !== "function") {
+    addMessage("Выгрузка пока не поддерживается этой версией модели.");
+    return;
+  }
+
+  try {
+    await aiModule.unloadModel();
+
+    aiModule = null;
+
+    loadAIButton.disabled = false;
+    loadAIButton.textContent = "Загрузить ИИ";
+
+    unloadButton.disabled = true;
+
+    loadingPanel.style.display = "none";
+
+    status.textContent = "● ИИ выгружен";
+    status.style.color = "#f0ad4e";
+
+    addMessage("ИИ выгружен.");
+
+  } catch (error) {
+    addMessage("Ошибка выгрузки: " + error.message);
+  }
+}
+
+const loadAIButton = document.createElement("button");
 loadAIButton.textContent = "Загрузить ИИ";
 loadAIButton.className = "launch";
+
+const unloadButton = document.createElement("button");
+unloadButton.textContent = "Выгрузить ИИ";
+unloadButton.className = "launch";
+unloadButton.disabled = true;
 
 connectButton.parentNode.insertBefore(
   loadAIButton,
   connectButton
 );
 
+connectButton.parentNode.insertBefore(
+  unloadButton,
+  connectButton
+);
+
 loadAIButton.addEventListener("click", loadAI);
+unloadButton.addEventListener("click", unloadAI);
 
 sendButton.addEventListener("click", sendMessage);
 connectButton.addEventListener("click", connect);
@@ -187,5 +216,4 @@ input.addEventListener("keydown", (event) => {
 });
 
 addMessage("Система JavaScript успешно запущена.");
-
 checkGPU();
