@@ -1,10 +1,12 @@
 
+
 <!DOCTYPE html>
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>PHONE CONTROL</title>
+
   <style>
     * {
       box-sizing: border-box;
@@ -162,10 +164,10 @@
         type="text"
         placeholder="Напиши команду..."
       >
-      <button onclick="sendMessage()">➤</button>
+      <button id="sendButton">➤</button>
     </div>
 
-    <button class="launch" onclick="connect()">
+    <button class="launch" id="connectButton">
       Подключить телефон
     </button>
 
@@ -174,31 +176,6 @@
     </div>
   </main>
 
-  <script>
-    function sendMessage() {
-      const input = document.getElementById("command");
-      const chat = document.getElementById("chat");
-
-      const text = input.value.trim();
-
-      if (!text) return;
-
-      const message = document.createElement("div");
-      message.className = "message";
-      message.textContent = "Ты: " + text;
-
-      chat.appendChild(message);
-      input.value = "";
-      chat.scrollTop = chat.scrollHeight;
-    }
-
-    function connect() {
-      document.getElementById("status").textContent =
-        "● Ожидание подключения";
-
-      document.getElementById("status").style.color =
-        "#f0ad4e";
-    }
-  </script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>
