@@ -16,6 +16,7 @@ const loadingStage = document.getElementById("loadingStage");
 let aiModule = null;
 let isGenerating = false;
 let isLoading = false;
+let isChecking = false;
 
 function addMessage(text) {
   const message = document.createElement("div");
@@ -65,7 +66,7 @@ async function sendMessage() {
 
   try {
     const answer = await aiModule.askAI(text);
-    addMessage("Лара: " + answer);
+    addMessage("ИИ: " + answer);
 
   } catch (error) {
     addMessage("Ошибка ИИ: " + error.message);
@@ -91,16 +92,14 @@ function stopAI() {
   aiModule.stopGeneration();
   stopButton.disabled = true;
 
-  addMessage("Команда остановки отправлена Ларе.");
+  addMessage("Команда остановки отправлена.");
 }
 
 function connect() {
   status.textContent = "● Ожидание подключения";
   status.style.color = "#f0ad4e";
 
-  addMessage(
-    "PHONE CONTROL: Ожидание подключения телефона."
-  );
+  addMessage("PHONE CONTROL: Ожидание подключения телефона.");
 }
 
 async function checkGPU() {
@@ -112,8 +111,62 @@ async function checkGPU() {
   }
 }
 
+async function checkAIModule() {
+  if (isChecking || isLoading || isGenerating) return;
+
+  isChecking = true;
+  checkButton.disabled = true;
+  checkButton.textContent = "Проверка...";
+
+  addMessage("Начинаю безопасную проверку ИИ-модуля...");
+
+  try {
+    const module = await import("./ai_model.js?v=2");
+
+    const requiredFunctions = [
+      "setProgressCallback",
+      "loadModel",
+      "askAI",
+      "stopGeneration",
+      "unloadModel",
+      "isModelLoaded"
+    ];
+
+    const missing = requiredFunctions.filter(
+      name => typeof module[name] !== "function"
+    );
+
+    if (missing.length > 0) {
+      throw new Error(
+        "Отсутствуют функции: " + missing.join(", ")
+      );
+    }
+
+    addMessage("✓ ai_model.js успешно подключён.");
+    addMessage("✓ Все 6 необходимых функций найдены.");
+    addMessage("✓ Импорт библиотеки выполнен.");
+    addMessage("Проверка завершена. Веса модели НЕ загружались.");
+
+    status.textContent = "● Модуль проверен";
+    status.style.color = "#45cf83";
+
+  } catch (error) {
+    addMessage("Ошибка проверки: " + error.message);
+
+    status.textContent = "● Ошибка проверки";
+    status.style.color = "#e45b5b";
+
+    console.error("MODULE CHECK ERROR:", error);
+
+  } finally {
+    isChecking = false;
+    checkButton.disabled = false;
+    checkButton.textContent = "Проверить ИИ-модуль";
+  }
+}
+
 async function loadAI() {
-  if (aiModule || isLoading) return;
+  if (aiModule || isLoading || isChecking) return;
 
   isLoading = true;
 
@@ -144,7 +197,7 @@ async function loadAI() {
       progress: 100
     });
 
-    addMessage("ИИ готов! Можешь задавать вопросы.");
+    addMessage("ИИ готов!");
 
     status.textContent = "● ИИ готов";
     status.style.color = "#45cf83";
@@ -175,7 +228,7 @@ async function loadAI() {
 
 async function unloadAI() {
   if (isLoading || isGenerating) {
-    addMessage("Сначала дождись завершения текущей операции.");
+    addMessage("Дождись завершения текущей операции.");
     return;
   }
 
@@ -220,24 +273,19 @@ stopButton.textContent = "Остановить";
 stopButton.className = "launch";
 stopButton.disabled = true;
 
-connectButton.parentNode.insertBefore(
-  loadAIButton,
-  connectButton
-);
+const checkButton = document.createElement("button");
+checkButton.textContent = "Проверить ИИ-модуль";
+checkButton.className = "launch";
 
-connectButton.parentNode.insertBefore(
-  unloadButton,
-  connectButton
-);
-
-connectButton.parentNode.insertBefore(
-  stopButton,
-  connectButton
-);
+connectButton.parentNode.insertBefore(loadAIButton, connectButton);
+connectButton.parentNode.insertBefore(unloadButton, connectButton);
+connectButton.parentNode.insertBefore(stopButton, connectButton);
+connectButton.parentNode.insertBefore(checkButton, connectButton);
 
 loadAIButton.addEventListener("click", loadAI);
 unloadButton.addEventListener("click", unloadAI);
 stopButton.addEventListener("click", stopAI);
+checkButton.addEventListener("click", checkAIModule);
 
 sendButton.addEventListener("click", sendMessage);
 connectButton.addEventListener("click", connect);
