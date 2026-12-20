@@ -7,7 +7,8 @@ import {
 env.allowLocalModels = false;
 env.allowRemoteModels = true;
 
-const MODEL_ID = "onnx-community/Qwen3-0.6B-ONNX";
+const MODEL_ID =
+  "onnx-community/SmolLM2-135M-Instruct-ONNX-MHA";
 
 let generator = null;
 let loading = false;
@@ -17,21 +18,24 @@ export function setProgressCallback(callback) {
   progressCallback = callback;
 }
 
-function reportProgress(progress) {
-  if (progressCallback) {
-    progressCallback(progress);
+function reportProgress(data) {
+  if (typeof progressCallback === "function") {
+    progressCallback(data);
   }
 }
 
 export async function loadModel() {
   if (generator) return true;
-  if (loading) throw new Error("Модель уже загружается");
+
+  if (loading) {
+    throw new Error("Модель уже загружается");
+  }
 
   loading = true;
 
   try {
     reportProgress({
-      status: "Загрузка модели",
+      status: "Подготовка модели...",
       progress: 0
     });
 
@@ -39,17 +43,26 @@ export async function loadModel() {
       "text-generation",
       MODEL_ID,
       {
-        device: "webgpu",
-        dtype: "q4f16",
+        dtype: "q4",
+
         progress_callback: (data) => {
+          const file = data.file
+            ? data.file.split("/").pop()
+            : "Файл модели";
+
           if (typeof data.progress === "number") {
             reportProgress({
-              status: data.status || "Загрузка файлов",
+              status: "Загрузка: " + file,
               progress: Math.round(data.progress)
+            });
+          } else if (data.status === "done") {
+            reportProgress({
+              status: "Файл загружен: " + file,
+              progress: 100
             });
           } else {
             reportProgress({
-              status: data.status || "Подготовка модели",
+              status: data.status || "Подготовка модели...",
               progress: null
             });
           }
@@ -58,14 +71,16 @@ export async function loadModel() {
     );
 
     reportProgress({
-      status: "ИИ готов!",
+      status: "Модель готова!",
       progress: 100
     });
 
     return true;
+
   } catch (error) {
     generator = null;
     throw error;
+
   } finally {
     loading = false;
   }
@@ -73,7 +88,7 @@ export async function loadModel() {
 
 export async function askAI(message) {
   if (!generator) {
-    throw new Error("Сначала необходимо загрузить модель");
+    throw new Error("Сначала загрузи модель");
   }
 
   if (!message || !message.trim()) {
@@ -83,7 +98,10 @@ export async function askAI(message) {
   const messages = [
     {
       role: "system",
-      content: "Ты полезный ИИ-помощник PHONE CONTROL. Отвечай на русском языке."
+      content:
+        "Ты полезный ИИ-помощник PHONE CONTROL. " +
+        "Отвечай на русском языке. " +
+        "Пиши понятно и кратко."
     },
     {
       role: "user",
@@ -92,7 +110,7 @@ export async function askAI(message) {
   ];
 
   const result = await generator(messages, {
-    max_new_tokens: 256,
+    max_new_tokens: 48,
     do_sample: false
   });
 
