@@ -8,20 +8,48 @@ const input = document.getElementById("command");
 const sendButton = document.getElementById("sendButton");
 const connectButton = document.getElementById("connectButton");
 
+const loadingPanel = document.getElementById("loadingPanel");
+const loadingPercent = document.getElementById("loadingPercent");
+const loadingFill = document.getElementById("loadingFill");
+const loadingStage = document.getElementById("loadingStage");
+
 let aiModule = null;
 let isGenerating = false;
+let isLoading = false;
 
 function addMessage(text) {
   const message = document.createElement("div");
   message.className = "message";
   message.textContent = text;
+
   chat.appendChild(message);
   chat.scrollTop = chat.scrollHeight;
+
   return message;
+}
+
+function updateProgress(data) {
+  loadingPanel.style.display = "block";
+
+  loadingStage.textContent =
+    data.status || "Загрузка модели...";
+
+  if (typeof data.progress === "number") {
+    const value = Math.max(
+      0,
+      Math.min(100, data.progress)
+    );
+
+    loadingPercent.textContent = value + "%";
+    loadingFill.style.width = value + "%";
+  } else {
+    loadingPercent.textContent = "Подготовка...";
+  }
 }
 
 async function sendMessage() {
   const text = input.value.trim();
+
   if (!text || isGenerating) return;
 
   if (!aiModule) {
@@ -30,12 +58,14 @@ async function sendMessage() {
   }
 
   addMessage("Ты: " + text);
+
   input.value = "";
   isGenerating = true;
   sendButton.disabled = true;
 
   try {
     const answer = await aiModule.askAI(text);
+
     addMessage("ИИ: " + answer);
   } catch (error) {
     addMessage("Ошибка ИИ: " + error.message);
@@ -49,7 +79,10 @@ async function sendMessage() {
 function connect() {
   status.textContent = "● Ожидание подключения";
   status.style.color = "#f0ad4e";
-  addMessage("PHONE CONTROL: Ожидание подключения телефона.");
+
+  addMessage(
+    "PHONE CONTROL: Ожидание подключения телефона."
+  );
 }
 
 async function checkGPU() {
@@ -65,56 +98,8 @@ async function checkGPU() {
     addMessage("GPU: WebGPU успешно запущен!");
   } catch (error) {
     addMessage("Ошибка GPU: " + error.message);
+    console.error(error);
   }
-}
-
-function createProgressBar() {
-  const container = document.createElement("div");
-  container.className = "message";
-
-  const title = document.createElement("div");
-  title.textContent = "Загрузка ИИ";
-  title.style.marginBottom = "10px";
-
-  const percent = document.createElement("div");
-  percent.textContent = "Ожидание...";
-  percent.style.marginBottom = "8px";
-
-  const track = document.createElement("div");
-  track.style.height = "10px";
-  track.style.background = "#101116";
-  track.style.borderRadius = "10px";
-  track.style.overflow = "hidden";
-
-  const fill = document.createElement("div");
-  fill.style.height = "100%";
-  fill.style.width = "0%";
-  fill.style.background = "#3978e8";
-  fill.style.borderRadius = "10px";
-  fill.style.transition = "width 0.3s ease";
-
-  const stage = document.createElement("div");
-  stage.style.fontSize = "12px";
-  stage.style.color = "#9ba3b8";
-  stage.style.marginTop = "8px";
-
-  track.appendChild(fill);
-  container.append(title, percent, track, stage);
-  chat.appendChild(container);
-
-  return function updateProgress(data) {
-    stage.textContent = data.status || "Загрузка...";
-
-    if (typeof data.progress === "number") {
-      const value = Math.max(0, Math.min(100, data.progress));
-      fill.style.width = value + "%";
-      percent.textContent = value + "%";
-    } else {
-      percent.textContent = "Подготовка...";
-    }
-
-    chat.scrollTop = chat.scrollHeight;
-  };
 }
 
 async function loadAI() {
@@ -123,12 +108,21 @@ async function loadAI() {
     return;
   }
 
+  if (isLoading) return;
+
+  isLoading = true;
   loadAIButton.disabled = true;
   loadAIButton.textContent = "Загрузка...";
+
   status.textContent = "● Загружается ИИ";
   status.style.color = "#f0ad4e";
 
-  const updateProgress = createProgressBar();
+  loadingPanel.style.display = "block";
+  loadingPercent.textContent = "0%";
+  loadingFill.style.width = "0%";
+  loadingStage.textContent = "Подготовка загрузки...";
+
+  addMessage("Начинаю загрузку Qwen3 0.6B...");
 
   try {
     const module = await import("./ai_model.js");
@@ -139,6 +133,11 @@ async function loadAI() {
 
     aiModule = module;
 
+    updateProgress({
+      status: "ИИ успешно загружен!",
+      progress: 100
+    });
+
     addMessage("ИИ успешно загружен! Можешь задавать вопросы.");
 
     status.textContent = "● ИИ готов";
@@ -148,17 +147,26 @@ async function loadAI() {
   } catch (error) {
     addMessage("Ошибка загрузки ИИ: " + error.message);
 
+    loadingStage.textContent =
+      "Ошибка: " + error.message;
+
     status.textContent = "● Ошибка загрузки";
     status.style.color = "#e45b5b";
 
     loadAIButton.textContent = "Повторить загрузку";
-    loadAIButton.disabled = false;
 
     console.error("AI ERROR:", error);
+  } finally {
+    isLoading = false;
+
+    if (!aiModule) {
+      loadAIButton.disabled = false;
+    }
   }
 }
 
 const loadAIButton = document.createElement("button");
+
 loadAIButton.textContent = "Загрузить ИИ";
 loadAIButton.className = "launch";
 
@@ -168,6 +176,7 @@ connectButton.parentNode.insertBefore(
 );
 
 loadAIButton.addEventListener("click", loadAI);
+
 sendButton.addEventListener("click", sendMessage);
 connectButton.addEventListener("click", connect);
 
@@ -178,4 +187,5 @@ input.addEventListener("keydown", (event) => {
 });
 
 addMessage("Система JavaScript успешно запущена.");
+
 checkGPU();
