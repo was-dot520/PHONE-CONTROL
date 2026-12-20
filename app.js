@@ -16,7 +16,6 @@ const loadingStage = document.getElementById("loadingStage");
 let aiModule = null;
 let isGenerating = false;
 let isLoading = false;
-let stopRequested = false;
 
 function addMessage(text) {
   const message = document.createElement("div");
@@ -59,7 +58,6 @@ async function sendMessage() {
 
   input.value = "";
   isGenerating = true;
-  stopRequested = false;
 
   sendButton.disabled = true;
   stopButton.disabled = false;
@@ -68,11 +66,7 @@ async function sendMessage() {
   try {
     const answer = await aiModule.askAI(text);
 
-    if (stopRequested) {
-      addMessage("Генерация остановлена.");
-    } else {
-      addMessage("Лара: " + answer);
-    }
+    addMessage("Лара: " + answer);
 
   } catch (error) {
     addMessage("Ошибка ИИ: " + error.message);
@@ -80,6 +74,7 @@ async function sendMessage() {
 
   } finally {
     isGenerating = false;
+
     sendButton.disabled = false;
     stopButton.disabled = true;
     unloadButton.disabled = false;
@@ -87,15 +82,13 @@ async function sendMessage() {
 }
 
 function stopGeneration() {
-  if (!isGenerating) return;
-
-  stopRequested = true;
-
-  addMessage(
-    "Запрошена остановка. Текущие вычисления могут продолжаться."
-  );
+  if (!isGenerating || !aiModule) return;
 
   stopButton.disabled = true;
+
+  aiModule.stopGeneration();
+
+  addMessage("Лара получила команду остановки.");
 }
 
 function connect() {
@@ -115,6 +108,7 @@ async function loadAI() {
   if (aiModule || isLoading) return;
 
   isLoading = true;
+
   loadAIButton.disabled = true;
   loadAIButton.textContent = "Загрузка...";
 
@@ -218,24 +212,12 @@ stopButton.textContent = "Остановить";
 stopButton.className = "launch";
 stopButton.disabled = true;
 
-connectButton.parentNode.insertBefore(
-  loadAIButton,
-  connectButton
-);
-
-connectButton.parentNode.insertBefore(
-  unloadButton,
-  connectButton
-);
-
-connectButton.parentNode.insertBefore(
-  stopButton,
-  connectButton
-);
+connectButton.parentNode.insertBefore(loadAIButton, connectButton);
+connectButton.parentNode.insertBefore(unloadButton, connectButton);
+connectButton.parentNode.insertBefore(stopButton, connectButton);
 
 loadAIButton.addEventListener("click", loadAI);
 unloadButton.addEventListener("click", unloadAI);
-
 stopButton.addEventListener("click", stopGeneration);
 
 sendButton.addEventListener("click", sendMessage);
