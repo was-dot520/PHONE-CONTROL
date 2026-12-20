@@ -12,6 +12,7 @@ const MODEL_ID =
 
 let generator = null;
 let loading = false;
+let generating = false;
 let progressCallback = null;
 
 export function setProgressCallback(callback) {
@@ -46,23 +47,14 @@ export async function loadModel() {
         dtype: "q4",
 
         progress_callback: (data) => {
-          const file = data.file
-            ? data.file.split("/").pop()
-            : "Файл модели";
-
           if (typeof data.progress === "number") {
             reportProgress({
-              status: "Загрузка: " + file,
+              status: data.status || "Загрузка файлов",
               progress: Math.round(data.progress)
-            });
-          } else if (data.status === "done") {
-            reportProgress({
-              status: "Файл загружен: " + file,
-              progress: 100
             });
           } else {
             reportProgress({
-              status: data.status || "Подготовка модели...",
+              status: data.status || "Подготовка модели",
               progress: null
             });
           }
@@ -91,30 +83,62 @@ export async function askAI(message) {
     throw new Error("Сначала загрузи модель");
   }
 
+  if (generating) {
+    throw new Error("ИИ уже формирует ответ");
+  }
+
   if (!message || !message.trim()) {
     throw new Error("Сообщение пустое");
   }
 
-  const messages = [
-    {
-      role: "system",
-      content:
-        "Ты полезный ИИ-помощник PHONE CONTROL. " +
-        "Отвечай на русском языке. " +
-        "Пиши понятно и кратко."
-    },
-    {
-      role: "user",
-      content: message
-    }
-  ];
+  generating = true;
 
-  const result = await generator(messages, {
-    max_new_tokens: 48,
-    do_sample: false
+  try {
+    const messages = [
+      {
+        role: "system",
+        content:
+          "Ты полезный ИИ-помощник PHONE CONTROL. " +
+          "Отвечай на русском языке кратко и понятно."
+      },
+      {
+        role: "user",
+        content: message
+      }
+    ];
+
+    const result = await generator(messages, {
+      max_new_tokens: 48,
+      do_sample: false
+    });
+
+    return result[0].generated_text.at(-1).content;
+
+  } finally {
+    generating = false;
+  }
+}
+
+export async function unloadModel() {
+  if (loading || generating) {
+    throw new Error("Дождись завершения текущей операции");
+  }
+
+  if (!generator) {
+    return true;
+  }
+
+  const model = generator;
+  generator = null;
+
+  await model.dispose();
+
+  reportProgress({
+    status: "Модель выгружена",
+    progress: 0
   });
 
-  return result[0].generated_text.at(-1).content;
+  return true;
 }
 
 export function isModelLoaded() {
