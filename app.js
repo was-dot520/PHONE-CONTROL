@@ -1,5 +1,5 @@
 
-import testGPU from "./gpu_test.js?v=3";
+import testGPU from "./gpu_test.js?v=4";
 
 const status = document.getElementById("status");
 const chat = document.getElementById("chat");
