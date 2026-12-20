@@ -16,6 +16,7 @@ const loadingStage = document.getElementById("loadingStage");
 let aiModule = null;
 let isGenerating = false;
 let isLoading = false;
+let stopRequested = false;
 
 function addMessage(text) {
   const message = document.createElement("div");
@@ -58,18 +59,43 @@ async function sendMessage() {
 
   input.value = "";
   isGenerating = true;
+  stopRequested = false;
+
   sendButton.disabled = true;
+  stopButton.disabled = false;
+  unloadButton.disabled = true;
 
   try {
     const answer = await aiModule.askAI(text);
-    addMessage("ИИ: " + answer);
+
+    if (stopRequested) {
+      addMessage("Генерация остановлена.");
+    } else {
+      addMessage("Лара: " + answer);
+    }
+
   } catch (error) {
     addMessage("Ошибка ИИ: " + error.message);
     console.error(error);
+
   } finally {
     isGenerating = false;
     sendButton.disabled = false;
+    stopButton.disabled = true;
+    unloadButton.disabled = false;
   }
+}
+
+function stopGeneration() {
+  if (!isGenerating) return;
+
+  stopRequested = true;
+
+  addMessage(
+    "Запрошена остановка. Текущие вычисления могут продолжаться."
+  );
+
+  stopButton.disabled = true;
 }
 
 function connect() {
@@ -116,13 +142,12 @@ async function loadAI() {
       progress: 100
     });
 
-    addMessage("ИИ готов! Можешь задавать вопросы.");
+    addMessage("Лара готова!");
 
     status.textContent = "● ИИ готов";
     status.style.color = "#45cf83";
 
     loadAIButton.textContent = "ИИ загружен";
-
     unloadButton.disabled = false;
 
   } catch (error) {
@@ -157,11 +182,6 @@ async function unloadAI() {
     return;
   }
 
-  if (typeof aiModule.unloadModel !== "function") {
-    addMessage("Выгрузка пока не поддерживается этой версией модели.");
-    return;
-  }
-
   try {
     await aiModule.unloadModel();
 
@@ -177,7 +197,7 @@ async function unloadAI() {
     status.textContent = "● ИИ выгружен";
     status.style.color = "#f0ad4e";
 
-    addMessage("ИИ выгружен.");
+    addMessage("Лара выгружена.");
 
   } catch (error) {
     addMessage("Ошибка выгрузки: " + error.message);
@@ -193,6 +213,11 @@ unloadButton.textContent = "Выгрузить ИИ";
 unloadButton.className = "launch";
 unloadButton.disabled = true;
 
+const stopButton = document.createElement("button");
+stopButton.textContent = "Остановить";
+stopButton.className = "launch";
+stopButton.disabled = true;
+
 connectButton.parentNode.insertBefore(
   loadAIButton,
   connectButton
@@ -203,8 +228,15 @@ connectButton.parentNode.insertBefore(
   connectButton
 );
 
+connectButton.parentNode.insertBefore(
+  stopButton,
+  connectButton
+);
+
 loadAIButton.addEventListener("click", loadAI);
 unloadButton.addEventListener("click", unloadAI);
+
+stopButton.addEventListener("click", stopGeneration);
 
 sendButton.addEventListener("click", sendMessage);
 connectButton.addEventListener("click", connect);
