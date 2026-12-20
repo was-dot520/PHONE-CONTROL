@@ -16,250 +16,197 @@
       margin: 0;
       min-height: 100vh;
       background: #101116;
-      color: #ffffff;
+      color: #fff;
       font-family: Arial, sans-serif;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      padding: 20px;
+      padding: 16px;
     }
 
-    .app {
-      width: 100%;
-      max-width: 440px;
-      background: #191b23;
-      border: 1px solid #30333e;
-      border-radius: 22px;
-      padding: 22px;
+    .container {
+      max-width: 700px;
+      margin: auto;
     }
 
-    .header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 25px;
+    h1 {
+      font-size: 25px;
+      margin-bottom: 10px;
     }
 
-    .logo {
-      font-size: 19px;
-      font-weight: bold;
-      letter-spacing: 1px;
-    }
-
-    .status {
-      color: #f0ad4e;
-      font-size: 12px;
+    #status {
+      margin-bottom: 16px;
+      color: #e45b5b;
     }
 
     .screen {
-      height: 300px;
-      background: #101116;
+      background: #191b23;
       border: 1px solid #30333e;
-      border-radius: 15px;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      text-align: center;
-      color: #777e90;
+      border-radius: 14px;
       padding: 20px;
-      margin-bottom: 18px;
-    }
-
-    .screen-content {
-      display: flex;
-      flex-direction: column;
-      gap: 12px;
-      align-items: center;
+      text-align: center;
+      margin-bottom: 15px;
     }
 
     .screen-icon {
-      font-size: 42px;
+      font-size: 35px;
     }
 
-    .chat {
-      height: 220px;
-      overflow-y: auto;
-      margin-bottom: 15px;
-      color: #c6c9d4;
+    .screen-title {
+      font-weight: bold;
+      margin-top: 10px;
+    }
+
+    .screen-description {
+      color: #a5a8b3;
       font-size: 14px;
+      margin-top: 8px;
+    }
+
+    #loadingPanel {
+      display: none;
+      background: #191b23;
+      border-radius: 12px;
+      padding: 15px;
+      margin-bottom: 15px;
+    }
+
+    .progress-track {
+      height: 9px;
+      background: #30333e;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-top: 10px;
+    }
+
+    #loadingFill {
+      height: 100%;
+      width: 0%;
+      background: #45cf83;
+      transition: width 0.2s;
+    }
+
+    #loadingPercent {
+      font-weight: bold;
+    }
+
+    #chat {
+      height: 230px;
+      overflow-y: auto;
+      background: #191b23;
+      border: 1px solid #30333e;
+      border-radius: 12px;
+      padding: 12px;
+      margin-bottom: 12px;
     }
 
     .message {
-      background: #252936;
-      padding: 11px;
-      border-radius: 10px;
+      background: #252833;
+      border-radius: 8px;
+      padding: 9px;
       margin-bottom: 8px;
       overflow-wrap: anywhere;
+      font-size: 14px;
     }
 
-    .controls {
+    .input-row {
       display: flex;
       gap: 8px;
+      margin-bottom: 12px;
     }
 
     input {
       min-width: 0;
       flex: 1;
-      background: #101116;
-      border: 1px solid #363a48;
-      border-radius: 11px;
       padding: 13px;
+      background: #191b23;
       color: white;
-      outline: none;
+      border: 1px solid #393d49;
+      border-radius: 9px;
+      font-size: 15px;
     }
 
     button {
-      border: none;
-      border-radius: 11px;
-      background: #3978e8;
+      background: #292d39;
+      border: 1px solid #414654;
       color: white;
-      padding: 12px 16px;
-      font-weight: bold;
+      border-radius: 9px;
+      padding: 12px;
+      font-size: 14px;
       cursor: pointer;
     }
 
-    button:active {
-      opacity: 0.7;
-    }
-
     button:disabled {
-      opacity: 0.5;
+      opacity: 0.4;
       cursor: not-allowed;
     }
 
     .launch {
       width: 100%;
-      margin-top: 15px;
-      background: #252936;
-      border: 1px solid #41485a;
+      margin-bottom: 8px;
     }
 
-    .note {
+    #sendButton {
+      min-width: 48px;
+      font-size: 19px;
+    }
+
+    footer {
       text-align: center;
-      color: #777e90;
-      font-size: 11px;
-      margin-top: 17px;
-    }
-
-    .loading-panel {
-      display: none;
-      background: #252936;
-      border: 1px solid #41485a;
-      border-radius: 12px;
-      padding: 14px;
-      margin-top: 15px;
-    }
-
-    .loading-heading {
-      display: flex;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-      font-size: 13px;
-    }
-
-    .loading-track {
-      width: 100%;
-      height: 10px;
-      background: #101116;
-      border-radius: 20px;
-      overflow: hidden;
-    }
-
-    .loading-fill {
-      width: 0%;
-      height: 100%;
-      background: #3978e8;
-      border-radius: 20px;
-      transition: width 0.3s ease;
-    }
-
-    .loading-stage {
-      color: #9ba3b8;
-      font-size: 11px;
-      margin-top: 9px;
+      color: #777d8b;
+      font-size: 12px;
+      margin-top: 18px;
     }
   </style>
 </head>
 
 <body>
+  <main class="container">
 
-  <main class="app">
+    <h1>PHONE CONTROL</h1>
 
-    <header class="header">
-      <div class="logo">PHONE CONTROL</div>
-
-      <div class="status" id="status">
-        ● Не подключено
-      </div>
-    </header>
+    <div id="status">● Не подключено</div>
 
     <section class="screen">
-      <div class="screen-content">
-        <div class="screen-icon">📱</div>
-
-        <div>
-          Экран телефона пока не подключён
-        </div>
-
-        <small>
-          Здесь будет отображаться изображение экрана
-        </small>
+      <div class="screen-icon">📱</div>
+      <div class="screen-title">
+        Экран телефона пока не подключён
+      </div>
+      <div class="screen-description">
+        Здесь будет отображаться изображение экрана
       </div>
     </section>
 
-    <section class="chat" id="chat">
-      <div class="message">
-        PHONE CONTROL готов к настройке.
+    <div id="loadingPanel">
+      <div id="loadingStage">Подготовка...</div>
+      <div id="loadingPercent">0%</div>
+
+      <div class="progress-track">
+        <div id="loadingFill"></div>
       </div>
-    </section>
+    </div>
 
-    <section class="loading-panel" id="loadingPanel">
+    <div id="chat"></div>
 
-      <div class="loading-heading">
-        <strong>Загрузка ИИ</strong>
-        <span id="loadingPercent">0%</span>
-      </div>
-
-      <div class="loading-track">
-        <div
-          class="loading-fill"
-          id="loadingFill"
-        ></div>
-      </div>
-
-      <div class="loading-stage" id="loadingStage">
-        Ожидание загрузки...
-      </div>
-
-    </section>
-
-    <div class="controls">
-
+    <div class="input-row">
       <input
         id="command"
         type="text"
         placeholder="Напиши команду..."
-        autocomplete="off"
       >
+      <button id="sendButton">➤</button>
+    </div>
 
-      <button id="sendButton">
-        ➤
+    <div id="controls">
+      <button id="connectButton" class="launch">
+        Подключить телефон
       </button>
-
     </div>
 
-    <button class="launch" id="connectButton">
-      Подключить телефон
-    </button>
-
-    <div class="note">
+    <footer>
       PHONE CONTROL 1.0.0
-    </div>
+    </footer>
 
   </main>
 
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 
 </body>
 </html>
