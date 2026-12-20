@@ -10,21 +10,17 @@ const connectButton = document.getElementById("connectButton");
 
 function addMessage(text) {
   const message = document.createElement("div");
-
   message.className = "message";
   message.textContent = text;
-
   chat.appendChild(message);
   chat.scrollTop = chat.scrollHeight;
 }
 
 function sendMessage() {
   const text = input.value.trim();
-
   if (!text) return;
 
   addMessage("Ты: " + text);
-
   input.value = "";
   input.focus();
 }
@@ -32,28 +28,45 @@ function sendMessage() {
 function connect() {
   status.textContent = "● Ожидание подключения";
   status.style.color = "#f0ad4e";
-
-  addMessage("PHONE CONTROL: Ожидание подключения телефона.");
+  addMessage("Ожидание подключения телефона.");
 }
 
 async function checkGPU() {
-  addMessage("Проверка WebGPU...");
+  addMessage("Начинаю проверку GPU...");
 
-  const result = await testGPU();
+  try {
+    if (!window.isSecureContext) {
+      throw new Error("Сайт открыт без безопасного HTTPS-соединения");
+    }
 
-  if (result.success) {
-    addMessage("GPU: " + result.message);
+    if (!navigator.gpu) {
+      throw new Error("navigator.gpu отсутствует");
+    }
+
+    addMessage("WebGPU API найден. Запрашиваю адаптер...");
+
+    const result = await testGPU();
+
+    if (!result.success) {
+      throw new Error(result.message);
+    }
+
+    addMessage("УСПЕХ: " + result.message);
+
     status.textContent = "● GPU готов";
     status.style.color = "#45cf83";
-  } else {
-    addMessage("GPU: " + result.message);
-    status.textContent = "● GPU недоступен";
+
+  } catch (error) {
+    addMessage("ОШИБКА GPU: " + error.message);
+
+    status.textContent = "● Ошибка GPU";
     status.style.color = "#e45b5b";
+
+    console.error("PHONE CONTROL GPU ERROR:", error);
   }
 }
 
 sendButton.addEventListener("click", sendMessage);
-
 connectButton.addEventListener("click", connect);
 
 input.addEventListener("keydown", (event) => {
