@@ -14,7 +14,7 @@ const MODEL_ID =
 const DEVICE = "webgpu";
 const DTYPE = "q4f16";
 
-// Пока загрузка заблокирована для проверки настроек.
+// Загрузка модели пока заблокирована.
 const ALLOW_MODEL_LOAD = false;
 
 let generator = null;
@@ -32,6 +32,73 @@ function reportProgress(data) {
   if (typeof progressCallback === "function") {
     progressCallback(data);
   }
+}
+
+// Проверка AI-модуля без загрузки нейросети.
+export function checkModel() {
+  const checks = [
+    {
+      name: "pipeline",
+      success: typeof pipeline === "function"
+    },
+    {
+      name: "setProgressCallback",
+      success: typeof setProgressCallback === "function"
+    },
+    {
+      name: "loadModel",
+      success: typeof loadModel === "function"
+    },
+    {
+      name: "askAI",
+      success: typeof askAI === "function"
+    },
+    {
+      name: "stopGeneration",
+      success: typeof stopGeneration === "function"
+    },
+    {
+      name: "unloadModel",
+      success: typeof unloadModel === "function"
+    },
+    {
+      name: "isModelLoaded",
+      success: typeof isModelLoaded === "function"
+    },
+    {
+      name: "Настройки модели",
+      success:
+        typeof MODEL_ID === "string" &&
+        DEVICE === "webgpu" &&
+        DTYPE === "q4f16"
+    },
+    {
+      name: "Защита загрузки",
+      success: ALLOW_MODEL_LOAD === false
+    }
+  ];
+
+  const passed = checks.filter(item => item.success).length;
+  const success = passed === checks.length;
+
+  return {
+    success,
+    message:
+      "Проверка AI-модуля: " +
+      passed + "/" + checks.length +
+      ". " +
+      (success
+        ? "Все проверки пройдены. Загрузка модели заблокирована."
+        : "Обнаружены проблемы."),
+    checks,
+    modelLoaded: generator !== null,
+    loading,
+    generating,
+    modelId: MODEL_ID,
+    device: DEVICE,
+    dtype: DTYPE,
+    modelLoadingAllowed: ALLOW_MODEL_LOAD
+  };
 }
 
 export async function loadModel() {
