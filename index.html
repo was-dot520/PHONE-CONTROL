@@ -87,6 +87,11 @@
       background: #35445e;
     }
 
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
     .test-button {
       background: #203b50;
       border-color: #32617e;
@@ -250,6 +255,7 @@
       <div id="loadingPanel">
         <div id="loadingStage">Подготовка...</div>
         <div id="loadingPercent">0%</div>
+
         <div class="progress">
           <div id="loadingFill"></div>
         </div>
@@ -283,10 +289,9 @@
       </div>
 
       <div class="hint">
-        Тесты запускаются по отдельности.
-        TEST 4 проверяет совместимость API,
-        локальную безопасность и устойчивость
-        системы без загрузки нейросети.
+        TEST 5 проверяет интеграцию приложения,
+        AI API и GPU-модуля в безопасном режиме.
+        Загрузка модели и GPU-нагрузка не запускаются.
       </div>
     </section>
 
@@ -310,6 +315,7 @@
 
       <div class="hint">
         Доступные команды: test 1, test 2, test 3, test 4.
+        TEST 5 запускается отдельной кнопкой.
       </div>
     </section>
 
@@ -330,5 +336,7 @@
   </script>
 
   <script type="module" src="./app.js?v=261"></script>
+  <script type="module" src="./test5.js?v=1"></script>
+
 </body>
 </html>
