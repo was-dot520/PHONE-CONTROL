@@ -6,21 +6,23 @@ import {
 } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
 // ========================================
-// PHONE CONTROL — AI DIAGNOSTICS 1.0
+// PHONE CONTROL — AI MODULE 1.1.0
 // ========================================
 
-export const AI_DIAGNOSTICS_VERSION = "1.0.0";
+export const AI_MODULE_VERSION = "1.1.0";
+export const AI_DIAGNOSTICS_VERSION = "1.1.0";
 
 env.allowLocalModels = false;
 env.allowRemoteModels = true;
 
-const MODEL_ID =
-  "onnx-community/SmolLM2-135M-Instruct-ONNX-MHA";
+const MODEL_ID = "onnx-community/SmolLM2-135M-Instruct-ONNX-MHA";
 
 const DEVICE = "webgpu";
 const DTYPE = "q4f16";
 
-// Загрузка модели строго заблокирована.
+const MAX_NEW_TOKENS = 96;
+
+// Загрузка пока намеренно заблокирована.
 const ALLOW_MODEL_LOAD = false;
 
 let generator = null;
@@ -40,14 +42,81 @@ export function setProgressCallback(callback) {
 }
 
 function reportProgress(data) {
-  if (typeof progressCallback === "function") {
+  if (typeof progressCallback !== "function") return;
+
+  try {
+    progressCallback(data);
+  } catch (error) {
+    // Ошибка интерфейса не должна ломать AI.
+  }
+}
+
+// ========================================
+// STATE
+// ========================================
+
+function getState() {
+  return {
+    modelLoaded: generator !== null,
+    loading,
+    generating,
+    modelLoadingAllowed: ALLOW_MODEL_LOAD,
+    tokenizerAvailable: Boolean(
+      generator && generator.tokenizer
+    )
+  };
+}
+
+export function isModelLoaded() {
+  return generator !== null;
+}
+
+// ========================================
+// WEBGPU
+// ========================================
+
+export async function checkRuntime() {
+  const checks = [];
+
+  const browserAvailable =
+    typeof navigator !== "undefined";
+
+  checks.push({
+    name: "Browser environment",
+    success: browserAvailable
+  });
+
+  const webgpuAvailable =
+    browserAvailable &&
+    typeof navigator.gpu !== "undefined";
+
+  checks.push({
+    name: "WebGPU API",
+    success: webgpuAvailable
+  });
+
+  let adapterAvailable = false;
+
+  if (webgpuAvailable) {
     try {
-      progressCallback(data);
+      const adapter = await navigator.gpu.requestAdapter();
+      adapterAvailable = adapter !== null;
     } catch (error) {
-      // Ошибка интерфейсного обработчика
-      // не должна ломать AI-модуль.
+      adapterAvailable = false;
     }
   }
+
+  checks.push({
+    name: "WebGPU adapter",
+    success: adapterAvailable
+  });
+
+  return {
+    success: checks.every(item => item.success),
+    checks,
+    device: DEVICE,
+    dtype: DTYPE
+  };
 }
 
 // ========================================
@@ -62,15 +131,6 @@ function createCheck(name, success, details = "") {
   };
 }
 
-function getState() {
-  return {
-    modelLoaded: generator !== null,
-    loading,
-    generating,
-    modelLoadingAllowed: ALLOW_MODEL_LOAD
-  };
-}
-
 // ========================================
 // BASIC DIAGNOSTICS
 // ========================================
@@ -79,52 +139,52 @@ export function checkModel() {
   const checks = [];
 
   checks.push(createCheck(
-    "Импорт Transformers.js",
+    "Transformers.js pipeline",
     typeof pipeline === "function"
   ));
 
   checks.push(createCheck(
-    "Конфигурация локальных моделей",
-    env.allowLocalModels === false
-  ));
-
-  checks.push(createCheck(
-    "Конфигурация удалённых моделей",
+    "Remote models enabled",
     env.allowRemoteModels === true
   ));
 
   checks.push(createCheck(
-    "setProgressCallback",
+    "Local models disabled",
+    env.allowLocalModels === false
+  ));
+
+  checks.push(createCheck(
+    "Progress callback",
     typeof setProgressCallback === "function"
   ));
 
   checks.push(createCheck(
-    "loadModel",
+    "Model loading function",
     typeof loadModel === "function"
   ));
 
   checks.push(createCheck(
-    "askAI",
+    "Generation function",
     typeof askAI === "function"
   ));
 
   checks.push(createCheck(
-    "stopGeneration",
+    "Stop function",
     typeof stopGeneration === "function"
   ));
 
   checks.push(createCheck(
-    "unloadModel",
+    "Unload function",
     typeof unloadModel === "function"
   ));
 
   checks.push(createCheck(
-    "isModelLoaded",
+    "Model state function",
     typeof isModelLoaded === "function"
   ));
 
   checks.push(createCheck(
-    "Настройки модели",
+    "Model configuration",
     typeof MODEL_ID === "string" &&
     MODEL_ID.length > 0 &&
     DEVICE === "webgpu" &&
@@ -132,27 +192,27 @@ export function checkModel() {
   ));
 
   checks.push(createCheck(
-    "Защита загрузки",
+    "Loading protection",
     ALLOW_MODEL_LOAD === false
   ));
 
   checks.push(createCheck(
-    "StoppingCriteria",
+    "StoppingCriteria instance",
     stoppingCriteria instanceof InterruptableStoppingCriteria
   ));
 
   checks.push(createCheck(
-    "Метод reset",
+    "StoppingCriteria reset",
     typeof stoppingCriteria.reset === "function"
   ));
 
   checks.push(createCheck(
-    "Метод interrupt",
+    "StoppingCriteria interrupt",
     typeof stoppingCriteria.interrupt === "function"
   ));
 
   checks.push(createCheck(
-    "Согласованность состояния",
+    "State consistency",
     !(loading && generator !== null) &&
     !(generating && generator === null)
   ));
@@ -165,7 +225,7 @@ export function checkModel() {
     success: passed === checks.length,
     version: AI_DIAGNOSTICS_VERSION,
     message:
-      "Базовая проверка AI: " +
+      "AI diagnostics: " +
       passed + "/" + checks.length,
     checks,
     state: getState(),
@@ -185,22 +245,22 @@ export async function runDiagnostics() {
 
   checks.push(...basic.checks);
 
-  // Проверка запрета загрузки.
   let loadBlocked = false;
 
   try {
     await loadModel();
   } catch (error) {
     loadBlocked =
-      String(error.message).includes("заблокирована");
+      String(error?.message || error)
+        .toLowerCase()
+        .includes("заблокирована");
   }
 
   checks.push(createCheck(
-    "Загрузка модели заблокирована",
+    "Model loading protection",
     loadBlocked
   ));
 
-  // Проверка поведения без загруженной модели.
   let generationBlocked = false;
 
   if (!generator) {
@@ -208,16 +268,16 @@ export async function runDiagnostics() {
       await askAI("Тест");
     } catch (error) {
       generationBlocked =
-        String(error.message).includes("Сначала загрузи ИИ");
+        String(error?.message || error)
+          .includes("Сначала загрузи ИИ");
     }
   }
 
   checks.push(createCheck(
-    "Защита генерации без модели",
+    "Generation without model protection",
     generationBlocked
   ));
 
-  // Проверка безопасной остановки.
   let stopWorks = false;
 
   try {
@@ -228,11 +288,10 @@ export async function runDiagnostics() {
   }
 
   checks.push(createCheck(
-    "Команда остановки",
+    "Safe stop command",
     stopWorks
   ));
 
-  // Проверка выгрузки при отсутствии модели.
   let unloadWorks = false;
 
   if (!generator && !loading && !generating) {
@@ -244,15 +303,14 @@ export async function runDiagnostics() {
   }
 
   checks.push(createCheck(
-    "Безопасная выгрузка",
+    "Safe unload",
     unloadWorks
   ));
 
-  // Проверка повторного чтения состояния.
   const state = getState();
 
   checks.push(createCheck(
-    "Чтение состояния",
+    "Final state",
     state.modelLoaded === false &&
     state.loading === false &&
     state.generating === false
@@ -272,24 +330,33 @@ export async function runDiagnostics() {
     failed,
     checks,
     state,
+
     configuration: {
       modelId: MODEL_ID,
       device: DEVICE,
       dtype: DTYPE,
+      maxNewTokens: MAX_NEW_TOKENS,
       modelLoadingAllowed: ALLOW_MODEL_LOAD
     },
+
     tokenizer: {
-      inspectable: false,
+      configured: true,
+      available: Boolean(
+        generator && generator.tokenizer
+      ),
       tested: false,
-      reason:
-        "Токенизатор отдельно не экспортирован и модель не загружалась."
+      reason: generator
+        ? "Токенизатор доступен через загруженный pipeline."
+        : "Токенизатор будет доступен после загрузки модели."
     },
+
     limitations: [
       "Реальная загрузка модели не проверялась.",
       "Генерация текста не запускалась.",
-      "Реальная работа токенизатора не проверялась.",
+      "Токенизатор ещё не проверен на реальной модели.",
       "Фактическое использование GPU моделью не проверялось."
     ],
+
     report:
       "AI DIAGNOSTICS " +
       AI_DIAGNOSTICS_VERSION +
@@ -305,25 +372,38 @@ export async function runDiagnostics() {
 export async function loadModel() {
   if (!ALLOW_MODEL_LOAD) {
     throw new Error(
-      "Загрузка временно заблокирована. Ожидается проверка настроек."
+      "Загрузка временно заблокирована. Ожидается подготовка модели."
     );
   }
 
   if (generator) return true;
 
   if (loading) {
-    throw new Error("Модель уже загружается");
+    throw new Error("Модель уже загружается.");
   }
 
   loading = true;
 
   try {
     reportProgress({
-      status: "Подготовка WebGPU...",
+      status: "Проверка WebGPU...",
       progress: 0
     });
 
-    generator = await pipeline(
+    const runtime = await checkRuntime();
+
+    if (!runtime.success) {
+      throw new Error(
+        "WebGPU недоступен. Проверь поддержку браузера и устройства."
+      );
+    }
+
+    reportProgress({
+      status: "Подготовка нейросети...",
+      progress: 2
+    });
+
+    const loadedGenerator = await pipeline(
       "text-generation",
       MODEL_ID,
       {
@@ -334,7 +414,10 @@ export async function loadModel() {
           if (typeof data.progress === "number") {
             reportProgress({
               status: data.status || "Загрузка файлов",
-              progress: Math.round(data.progress)
+              progress: Math.max(
+                0,
+                Math.min(100, Math.round(data.progress))
+              )
             });
           } else {
             reportProgress({
@@ -346,8 +429,27 @@ export async function loadModel() {
       }
     );
 
+    if (!loadedGenerator) {
+      throw new Error(
+        "Transformers.js не вернул готовую модель."
+      );
+    }
+
+    generator = loadedGenerator;
+
     reportProgress({
-      status: "Модель готова!",
+      status: "Проверка токенизатора...",
+      progress: 98
+    });
+
+    if (!generator.tokenizer) {
+      throw new Error(
+        "Модель загружена, но токенизатор не обнаружен."
+      );
+    }
+
+    reportProgress({
+      status: "Лара готова!",
       progress: 100
     });
 
@@ -355,6 +457,13 @@ export async function loadModel() {
 
   } catch (error) {
     generator = null;
+
+    reportProgress({
+      status: "Ошибка загрузки: " +
+        String(error?.message || error),
+      progress: 0
+    });
+
     throw error;
 
   } finally {
@@ -368,15 +477,18 @@ export async function loadModel() {
 
 export async function askAI(message) {
   if (!generator) {
-    throw new Error("Сначала загрузи ИИ");
+    throw new Error("Сначала загрузи ИИ.");
   }
 
   if (generating) {
-    throw new Error("ИИ уже формирует ответ");
+    throw new Error("Лара уже формирует ответ.");
   }
 
-  if (typeof message !== "string" || !message.trim()) {
-    throw new Error("Сообщение пустое");
+  if (
+    typeof message !== "string" ||
+    !message.trim()
+  ) {
+    throw new Error("Сообщение пустое.");
   }
 
   generating = true;
@@ -389,8 +501,10 @@ export async function askAI(message) {
         content:
           "Ты Лара, ИИ-помощница PHONE CONTROL. " +
           "Отвечай на русском языке. " +
-          "Отвечай коротко и по существу. " +
-          "Не повторяй одно и то же."
+          "Будь дружелюбной, спокойной и полезной. " +
+          "Отвечай по существу. " +
+          "Не повторяй одно и то же. " +
+          "Если не знаешь ответ, честно скажи об этом."
       },
       {
         role: "user",
@@ -399,21 +513,30 @@ export async function askAI(message) {
     ];
 
     const result = await generator(messages, {
-      max_new_tokens: 24,
+      max_new_tokens: MAX_NEW_TOKENS,
       do_sample: false,
       repetition_penalty: 1.2,
       no_repeat_ngram_size: 3,
       stopping_criteria: [stoppingCriteria]
     });
 
-    const generated = result[0].generated_text;
+    const generated = result?.[0]?.generated_text;
+
+    let answer = "";
 
     if (Array.isArray(generated)) {
-      return generated.at(-1)?.content ||
-        "Генерация остановлена.";
+      answer = generated.at(-1)?.content || "";
+    } else if (typeof generated === "string") {
+      answer = generated;
     }
 
-    return generated || "Генерация остановлена.";
+    answer = String(answer).trim();
+
+    if (!answer) {
+      return "Я не смогла сформировать ответ. Попробуй ещё раз.";
+    }
+
+    return answer;
 
   } finally {
     generating = false;
@@ -421,27 +544,32 @@ export async function askAI(message) {
 }
 
 // ========================================
-// STOP
+// STOP GENERATION
 // ========================================
 
 export function stopGeneration() {
-  if (generating) {
-    stoppingCriteria.interrupt();
+  if (!generating) {
+    return false;
   }
+
+  stoppingCriteria.interrupt();
+  return true;
 }
 
 // ========================================
-// UNLOAD
+// UNLOAD MODEL
 // ========================================
 
 export async function unloadModel() {
   if (loading || generating) {
     throw new Error(
-      "Дождись завершения текущей операции"
+      "Дождись завершения текущей операции."
     );
   }
 
-  if (!generator) return true;
+  if (!generator) {
+    return true;
+  }
 
   const model = generator;
   generator = null;
@@ -451,17 +579,9 @@ export async function unloadModel() {
   }
 
   reportProgress({
-    status: "Модель выгружена",
+    status: "Модель выгружена.",
     progress: 0
   });
 
   return true;
-}
-
-// ========================================
-// STATE
-// ========================================
-
-export function isModelLoaded() {
-  return generator !== null;
 }
