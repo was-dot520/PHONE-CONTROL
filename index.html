@@ -286,12 +286,22 @@
           onclick="runCommand('test 4')">
           TEST 4 — Стабильность
         </button>
+
+        <button class="test-button success"
+          id="test6Button">
+          TEST 6 — AI + GPU + стабильность
+        </button>
+
+        <button class="danger"
+          id="stopTest6Button">
+          Остановить TEST 6
+        </button>
       </div>
 
       <div class="hint">
-        TEST 5 проверяет интеграцию приложения,
-        AI API и GPU-модуля в безопасном режиме.
-        Загрузка модели и GPU-нагрузка не запускаются.
+        TEST 5 — интеграция приложения и AI.
+        TEST 6 — AI, GPU и наблюдение за стабильностью.
+        Загрузка нейросети остаётся заблокированной.
       </div>
     </section>
 
@@ -315,7 +325,7 @@
 
       <div class="hint">
         Доступные команды: test 1, test 2, test 3, test 4.
-        TEST 5 запускается отдельной кнопкой.
+        TEST 5 и TEST 6 запускаются отдельными кнопками.
       </div>
     </section>
 
@@ -337,6 +347,7 @@
 
   <script type="module" src="./app.js?v=261"></script>
   <script type="module" src="./test5.js?v=1"></script>
+  <script type="module" src="./test6.js?v=1"></script>
 
 </body>
 </html>
