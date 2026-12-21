@@ -1,17 +1,20 @@
 
-const APP_VERSION = "2.5.0";
+const APP_VERSION = "2.6.0";
 const GPU_TEST_VERSION = "4.5.1";
 const TEST_VERSION = "2.0.0";
 const UI_TEST_VERSION = "1.0.0";
+const STABILITY_TEST_VERSION = "1.0.0";
 
 const AI_MODULE = "./ai_model.js?v=4";
 const GPU_MODULE = "./gpu_test.js?v=451";
 
 let aiModule = null;
 let gpuModule = null;
+
 let gpuRunning = false;
 let aiDiagnosticsRunning = false;
 let uiTestRunning = false;
+let stabilityTestRunning = false;
 
 let runtimeErrorCount = 0;
 let unhandledRejectionCount = 0;
@@ -128,6 +131,19 @@ function hasRegisteredHandler(name, eventName) {
 }
 
 // ========================================
+// TEST LOCK
+// ========================================
+
+function isDiagnosticRunning() {
+  return (
+    gpuRunning ||
+    aiDiagnosticsRunning ||
+    uiTestRunning ||
+    stabilityTestRunning
+  );
+}
+
+// ========================================
 // COMMAND CLASSIFICATION
 // ========================================
 
@@ -142,6 +158,10 @@ function classifyCommand(message) {
 
   if (command === "test 3") {
     return "test3";
+  }
+
+  if (command === "test 4") {
+    return "test4";
   }
 
   if (command === "память") {
@@ -208,7 +228,7 @@ async function getAI() {
 // ========================================
 
 async function checkAIModule() {
-  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
+  if (isDiagnosticRunning()) {
     log("⚠️ Сейчас выполняется другая комплексная проверка.");
     return;
   }
@@ -285,7 +305,7 @@ async function checkAIModule() {
 // ========================================
 
 async function loadAI() {
-  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
+  if (isDiagnosticRunning()) {
     log("⚠️ Дождись завершения текущей проверки.");
     return;
   }
@@ -675,7 +695,7 @@ function printGPUProbe(result) {
 // ========================================
 
 async function runTest2() {
-  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
+  if (isDiagnosticRunning()) {
     log("⚠️ Сначала дождись завершения текущей проверки.");
     return;
   }
@@ -908,7 +928,7 @@ async function stopGPU() {
 // ========================================
 
 async function runTest3() {
-  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
+  if (isDiagnosticRunning()) {
     log("⚠️ Сначала дождись завершения текущей проверки.");
     return;
   }
@@ -938,8 +958,6 @@ async function runTest3() {
     log("Версия теста: " + UI_TEST_VERSION);
     log("================================");
 
-    // Phase 1: DOM elements
-
     log("ЭТАП 1/5 — DOM ИНТЕРФЕЙС");
 
     const requiredElements = [
@@ -961,8 +979,6 @@ async function runTest3() {
           : "Элемент отсутствует"
       );
     }
-
-    // Phase 2: Buttons
 
     log("--------------------------------");
     log("ЭТАП 2/5 — КНОПКИ И ОБРАБОТЧИКИ");
@@ -1019,8 +1035,6 @@ async function runTest3() {
         : "Обработчик клавиатуры не зарегистрирован"
     );
 
-    // Phase 3: Input field
-
     log("--------------------------------");
     log("ЭТАП 3/5 — ПОЛЕ ВВОДА");
 
@@ -1059,8 +1073,6 @@ async function runTest3() {
       addCheck("Проверка поля ввода", false, "Поле отсутствует");
     }
 
-    // Phase 4: Command classification
-
     log("--------------------------------");
     log("ЭТАП 4/5 — ОБРАБОТКА КОМАНД");
 
@@ -1070,6 +1082,7 @@ async function runTest3() {
       ["gpu", "test2"],
       ["test 2", "test2"],
       ["test 3", "test3"],
+      ["test 4", "test4"],
       ["память", "memory"],
       ["стоп gpu", "stopgpu"],
       ["статус", "status"],
@@ -1098,8 +1111,6 @@ async function runTest3() {
       classifyCommand("  test 3  ") === "test3",
       "Лишние пробелы по краям удаляются"
     );
-
-    // Phase 5: Safe interface behavior
 
     log("--------------------------------");
     log("ЭТАП 5/5 — РАБОТА ИНТЕРФЕЙСА");
@@ -1163,8 +1174,6 @@ async function runTest3() {
       "Зафиксировано ошибок: " + unhandledRejectionCount
     );
 
-    // Final report
-
     const passed = checks.filter(check => check.success).length;
     const failed = checks.length - passed;
     const success = failed === 0;
@@ -1201,11 +1210,11 @@ async function runTest3() {
 
     log("--------------------------------");
 
-    if (success) {
-      log("✓ TEST 3 ЗАВЕРШЁН УСПЕШНО.");
-    } else {
-      log("✗ TEST 3 ОБНАРУЖИЛ ПРОБЛЕМЫ.");
-    }
+    log(
+      success
+        ? "✓ TEST 3 ЗАВЕРШЁН УСПЕШНО."
+        : "✗ TEST 3 ОБНАРУЖИЛ ПРОБЛЕМЫ."
+    );
 
     log("Итог проверок: " + passed + "/" + checks.length);
     log("================================");
@@ -1214,8 +1223,8 @@ async function runTest3() {
     log("⚠️ Проверяется регистрация обработчиков, а не реальное нажатие каждой кнопки.");
     log("⚠️ Не проверяется управление Android.");
     log("⚠️ Не проверяется реальная генерация ответов нейросетью.");
-    log("⚠️ Не проверяется работа интерфейса после длительной непрерывной нагрузки.");
-    log("⚠️ Счётчики ошибок учитывают ошибки, замеченные после запуска приложения.");
+    log("⚠️ Не проверяется длительная непрерывная нагрузка.");
+    log("⚠️ Счётчики ошибок учитывают ошибки после запуска приложения.");
     log("================================");
 
   } catch (error) {
@@ -1223,6 +1232,531 @@ async function runTest3() {
     log(error.message || error);
   } finally {
     uiTestRunning = false;
+  }
+}
+
+// ========================================
+// TEST 4 — STABILITY + COMPATIBILITY
+// + SECURITY
+// ========================================
+
+async function runTest4() {
+  if (isDiagnosticRunning()) {
+    log("⚠️ Сначала дождись завершения текущей проверки.");
+    return;
+  }
+
+  stabilityTestRunning = true;
+
+  const checks = [];
+  const initialRuntimeErrors = runtimeErrorCount;
+  const initialPromiseErrors = unhandledRejectionCount;
+
+  let temporaryElement = null;
+  let abortController = null;
+
+  function addCheck(name, success, details = "") {
+    checks.push({
+      name,
+      success: Boolean(success),
+      details
+    });
+
+    log(
+      (success ? "✓ " : "✗ ") +
+      name +
+      (details ? " — " + details : "")
+    );
+  }
+
+  try {
+    log("================================");
+    log("PHONE CONTROL — TEST 4");
+    log("STABILITY + COMPATIBILITY + SECURITY");
+    log("Версия теста: " + STABILITY_TEST_VERSION);
+    log("================================");
+
+    // ------------------------------------
+    // PHASE 1 — RUNTIME STABILITY
+    // ------------------------------------
+
+    log("ЭТАП 1/6 — СТАБИЛЬНОСТЬ JAVASCRIPT");
+
+    addCheck(
+      "JavaScript runtime",
+      typeof window !== "undefined" &&
+      typeof document !== "undefined",
+      "Окружение браузера доступно"
+    );
+
+    addCheck(
+      "Классификация команд",
+      typeof classifyCommand === "function",
+      "Функция classifyCommand доступна"
+    );
+
+    addCheck(
+      "Система логирования",
+      typeof log === "function",
+      "Функция log доступна"
+    );
+
+    addCheck(
+      "Система статуса",
+      typeof setStatus === "function",
+      "Функция setStatus доступна"
+    );
+
+    let classificationStable = true;
+
+    for (let i = 0; i < 100; i++) {
+      if (classifyCommand("test 4") !== "test4") {
+        classificationStable = false;
+        break;
+      }
+
+      if (classifyCommand("  TEST 3  ") !== "test3") {
+        classificationStable = false;
+        break;
+      }
+
+      if (classifyCommand("") !== "empty") {
+        classificationStable = false;
+        break;
+      }
+    }
+
+    addCheck(
+      "Повторная обработка команд",
+      classificationStable,
+      "Проверено до 100 циклов классификации"
+    );
+
+    let jsonStable = true;
+
+    try {
+      for (let i = 0; i < 100; i++) {
+        const sample = {
+          version: APP_VERSION,
+          index: i,
+          command: "test 4",
+          active: true
+        };
+
+        const parsed = JSON.parse(JSON.stringify(sample));
+
+        if (
+          parsed.index !== i ||
+          parsed.version !== APP_VERSION ||
+          parsed.command !== "test 4"
+        ) {
+          jsonStable = false;
+          break;
+        }
+      }
+    } catch {
+      jsonStable = false;
+    }
+
+    addCheck(
+      "Повторная обработка JSON",
+      jsonStable,
+      "Проверено до 100 циклов сериализации"
+    );
+
+    // ------------------------------------
+    // PHASE 2 — BROWSER COMPATIBILITY
+    // ------------------------------------
+
+    log("--------------------------------");
+    log("ЭТАП 2/6 — СОВМЕСТИМОСТЬ БРАУЗЕРА");
+
+    const compatibilityAPIs = [
+      ["Promise", typeof Promise === "function"],
+      ["Async functions", true],
+      ["Dynamic import", typeof import === "function"],
+      ["Fetch API", typeof fetch === "function"],
+      ["URL API", typeof URL === "function"],
+      ["TextEncoder", typeof TextEncoder === "function"],
+      ["AbortController", typeof AbortController === "function"],
+      ["JSON API", typeof JSON === "object"],
+      ["DOM createElement", typeof document.createElement === "function"],
+      ["EventTarget", typeof EventTarget === "function"]
+    ];
+
+    for (const [name, available] of compatibilityAPIs) {
+      addCheck(
+        "API: " + name,
+        available,
+        available ? "Доступно" : "Недоступно"
+      );
+    }
+
+    addCheck(
+      "Secure Context",
+      window.isSecureContext === true,
+      window.isSecureContext
+        ? "Безопасный контекст HTTPS"
+        : "Браузер не сообщает о безопасном контексте"
+    );
+
+    addCheck(
+      "WebGPU API",
+      Boolean(navigator.gpu),
+      navigator.gpu
+        ? "navigator.gpu доступен"
+        : "WebGPU недоступен в этом окружении"
+    );
+
+    // ------------------------------------
+    // PHASE 3 — MEMORY AND TIMERS
+    // ------------------------------------
+
+    log("--------------------------------");
+    log("ЭТАП 3/6 — ПАМЯТЬ И АСИНХРОННОСТЬ");
+
+    let timerWorked = false;
+
+    try {
+      await new Promise(resolve => {
+        setTimeout(() => {
+          timerWorked = true;
+          resolve();
+        }, 20);
+      });
+    } catch {
+      timerWorked = false;
+    }
+
+    addCheck(
+      "Асинхронный таймер",
+      timerWorked,
+      timerWorked
+        ? "Таймер завершился корректно"
+        : "Таймер не завершился"
+    );
+
+    let promiseWorked = false;
+
+    try {
+      const result = await Promise.resolve("PHONE CONTROL");
+
+      promiseWorked = result === "PHONE CONTROL";
+    } catch {
+      promiseWorked = false;
+    }
+
+    addCheck(
+      "Promise resolution",
+      promiseWorked,
+      promiseWorked
+        ? "Promise вернул ожидаемое значение"
+        : "Ошибка Promise"
+    );
+
+    let microtaskWorked = false;
+
+    try {
+      await Promise.resolve().then(() => {
+        microtaskWorked = true;
+      });
+    } catch {
+      microtaskWorked = false;
+    }
+
+    addCheck(
+      "Microtask queue",
+      microtaskWorked,
+      microtaskWorked
+        ? "Очередь микрозадач работает"
+        : "Ошибка очереди микрозадач"
+    );
+
+    let memoryReadable = false;
+
+    try {
+      const memory = performance.memory;
+
+      memoryReadable =
+        memory === undefined ||
+        (
+          typeof memory === "object" &&
+          (
+            typeof memory.usedJSHeapSize === "number" ||
+            typeof memory.totalJSHeapSize === "number"
+          )
+        );
+    } catch {
+      memoryReadable = false;
+    }
+
+    addCheck(
+      "Доступ к статистике памяти",
+      memoryReadable,
+      memoryReadable
+        ? "API читается или корректно недоступно"
+        : "Ошибка обращения к performance.memory"
+    );
+
+    // ------------------------------------
+    // PHASE 4 — SAFE TEXT HANDLING
+    // ------------------------------------
+
+    log("--------------------------------");
+    log("ЭТАП 4/6 — БЕЗОПАСНОСТЬ ТЕКСТА");
+
+    const securityPayload =
+      '<img src=x onerror="alert(1)"> PHONE_CONTROL_TEST';
+
+    temporaryElement = document.createElement("div");
+    temporaryElement.textContent = securityPayload;
+
+    const textStayedText =
+      temporaryElement.textContent === securityPayload;
+
+    const noHTMLCreated =
+      temporaryElement.querySelector("img") === null;
+
+    addCheck(
+      "Безопасное отображение текста",
+      textStayedText && noHTMLCreated,
+      "Текст не превращается в HTML-элемент"
+    );
+
+    const logUsesTextContent =
+      log.toString().includes("textContent");
+
+    addCheck(
+      "Безопасность системного логирования",
+      logUsesTextContent,
+      logUsesTextContent
+        ? "log() использует textContent"
+        : "Не удалось подтвердить безопасный способ вывода"
+    );
+
+    let prototypeSafe = false;
+
+    try {
+      const harmlessObject = JSON.parse(
+        '{"normal":"value","__proto__":{"polluted":true}}'
+      );
+
+      prototypeSafe =
+        harmlessObject.normal === "value" &&
+        Object.prototype.polluted === undefined;
+    } catch {
+      prototypeSafe = false;
+    }
+
+    addCheck(
+      "Изоляция JSON-данных",
+      prototypeSafe,
+      prototypeSafe
+        ? "Тестовые данные не изменили Object.prototype"
+        : "Проверка JSON не пройдена"
+    );
+
+    addCheck(
+      "Отсутствие прямого выполнения текста",
+      !log.toString().includes("eval(") &&
+      !log.toString().includes("new Function("),
+      "В функции log() нет eval или new Function"
+    );
+
+    // ------------------------------------
+    // PHASE 5 — RESOURCE CLEANUP
+    // ------------------------------------
+
+    log("--------------------------------");
+    log("ЭТАП 5/6 — ОЧИСТКА РЕСУРСОВ");
+
+    let elementCleanupWorked = false;
+
+    try {
+      temporaryElement = document.createElement("div");
+
+      document.body.appendChild(temporaryElement);
+
+      const wasAttached = temporaryElement.isConnected;
+
+      temporaryElement.remove();
+
+      elementCleanupWorked =
+        wasAttached && !temporaryElement.isConnected;
+    } catch {
+      elementCleanupWorked = false;
+    }
+
+    addCheck(
+      "Удаление временного DOM-элемента",
+      elementCleanupWorked,
+      elementCleanupWorked
+        ? "Временный элемент удалён"
+        : "Не удалось подтвердить очистку"
+    );
+
+    let abortWorked = false;
+
+    try {
+      if (typeof AbortController === "function") {
+        abortController = new AbortController();
+
+        const signal = abortController.signal;
+
+        abortController.abort();
+
+        abortWorked = signal.aborted === true;
+      }
+    } catch {
+      abortWorked = false;
+    }
+
+    addCheck(
+      "AbortController",
+      abortWorked,
+      abortWorked
+        ? "Сигнал отмены работает"
+        : "Проверка отмены недоступна или не пройдена"
+    );
+
+    let handlerRegistryValid = true;
+
+    for (const [key, handler] of registeredHandlers.entries()) {
+      if (
+        !handler ||
+        !handler.element ||
+        !handler.name ||
+        !handler.eventName ||
+        key !== handler.name + ":" + handler.eventName
+      ) {
+        handlerRegistryValid = false;
+        break;
+      }
+    }
+
+    addCheck(
+      "Реестр обработчиков",
+      handlerRegistryValid,
+      handlerRegistryValid
+        ? "Структура зарегистрированных обработчиков корректна"
+        : "Обнаружена некорректная запись"
+    );
+
+    addCheck(
+      "Отсутствие активных диагностик",
+      !gpuRunning &&
+      !aiDiagnosticsRunning &&
+      !uiTestRunning,
+      "Проверка параллельного запуска"
+    );
+
+    // ------------------------------------
+    // PHASE 6 — ERROR MONITORING
+    // ------------------------------------
+
+    log("--------------------------------");
+    log("ЭТАП 6/6 — МОНИТОРИНГ ОШИБОК");
+
+    addCheck(
+      "JavaScript runtime errors",
+      runtimeErrorCount === initialRuntimeErrors,
+      "До теста: " + initialRuntimeErrors +
+      "; после теста: " + runtimeErrorCount
+    );
+
+    addCheck(
+      "Unhandled Promise rejections",
+      unhandledRejectionCount === initialPromiseErrors,
+      "До теста: " + initialPromiseErrors +
+      "; после теста: " + unhandledRejectionCount
+    );
+
+    // ------------------------------------
+    // CLEANUP
+    // ------------------------------------
+
+    if (temporaryElement && temporaryElement.isConnected) {
+      temporaryElement.remove();
+    }
+
+    temporaryElement = null;
+    abortController = null;
+
+    // ------------------------------------
+    // FINAL REPORT
+    // ------------------------------------
+
+    const passed = checks.filter(check => check.success).length;
+    const failed = checks.length - passed;
+    const success = failed === 0;
+
+    log("================================");
+    log("PHONE CONTROL — TEST 4 REPORT");
+    log("================================");
+
+    log("Версия приложения: " + APP_VERSION);
+    log("Версия теста: " + STABILITY_TEST_VERSION);
+    log("Всего проверок: " + checks.length);
+    log("Успешно: " + passed);
+    log("Ошибок/недоступных возможностей: " + failed);
+
+    log("--------------------------------");
+    log("ПОДРОБНЫЕ РЕЗУЛЬТАТЫ");
+
+    for (const check of checks) {
+      log(
+        (check.success ? "✓ " : "⚠️ ") +
+        check.name +
+        (check.details ? " — " + check.details : "")
+      );
+    }
+
+    log("--------------------------------");
+    log("ИТОГ");
+
+    log("Стабильность JavaScript: Проверена");
+    log("Совместимость браузера: Проверена");
+    log("Безопасность текста: Проверена");
+    log("Очистка временных ресурсов: Проверена");
+    log("Мониторинг ошибок: Проверен");
+    log("Нейросеть загружалась: Нет");
+    log("GPU-тест запускался: Нет");
+    log("Управление Android выполнялось: Нет");
+
+    log("--------------------------------");
+
+    if (success) {
+      log("✓ TEST 4 ЗАВЕРШЁН УСПЕШНО.");
+    } else {
+      log("⚠️ TEST 4 ОБНАРУЖИЛ ПРОБЛЕМЫ ИЛИ НЕДОСТУПНЫЕ API.");
+    }
+
+    log("Итог проверок: " + passed + "/" + checks.length);
+    log("================================");
+
+    log("ОГРАНИЧЕНИЯ TEST 4:");
+    log("⚠️ Это базовая диагностика, а не полноценный аудит безопасности.");
+    log("⚠️ Не проверяется защита от всех видов атак.");
+    log("⚠️ Не измеряется длительная нагрузка на протяжении часов.");
+    log("⚠️ Не проверяется работа приложения в других браузерах.");
+    log("⚠️ Не проверяется реальная интеграция с Android.");
+    log("⚠️ Не измеряется нагрев устройства и физическое состояние GPU.");
+    log("⚠️ Проверка API не гарантирует, что все функции браузера работают без ограничений.");
+    log("================================");
+
+  } catch (error) {
+    log("✗ Критическая ошибка TEST 4:");
+    log(error.message || error);
+
+  } finally {
+    if (temporaryElement && temporaryElement.isConnected) {
+      temporaryElement.remove();
+    }
+
+    temporaryElement = null;
+    abortController = null;
+
+    stabilityTestRunning = false;
   }
 }
 
@@ -1264,6 +1798,11 @@ async function sendMessage() {
 
   if (command === "test3") {
     await runTest3();
+    return;
+  }
+
+  if (command === "test4") {
+    await runTest4();
     return;
   }
 
@@ -1364,6 +1903,7 @@ function initialize() {
   log("✓ GPU-модуль: " + GPU_TEST_VERSION);
   log("✓ Комплексный тест: " + TEST_VERSION);
   log("✓ Диагностика интерфейса: " + UI_TEST_VERSION);
+  log("✓ Диагностика стабильности: " + STABILITY_TEST_VERSION);
   log("⚠️ Загрузка нейросети остаётся заблокированной.");
 }
 
