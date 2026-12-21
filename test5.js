@@ -1,7 +1,7 @@
 
-const TEST5_VERSION = "1.0.0";
+const TEST5_VERSION = "1.0.1";
 
-const AI_MODULE = "./ai_model.js?v=4";
+const AI_MODULE = "./ai_model.js?v=6";
 const GPU_MODULE = "./gpu_test.js?v=451";
 
 let running = false;
@@ -67,6 +67,11 @@ async function runTest5() {
     return;
   }
 
+  if (window.__PHONE_CONTROL_TEST6_RUNNING) {
+    writeLog("⚠️ Сначала дождись завершения TEST 6.");
+    return;
+  }
+
   running = true;
   window.__PHONE_CONTROL_TEST5_RUNNING = true;
 
@@ -85,10 +90,7 @@ async function runTest5() {
   };
 
   window.addEventListener("error", onRuntimeError);
-  window.addEventListener(
-    "unhandledrejection",
-    onPromiseError
-  );
+  window.addEventListener("unhandledrejection", onPromiseError);
 
   try {
     writeLog("================================");
@@ -98,9 +100,7 @@ async function runTest5() {
     writeLog("Режим: SAFE DIAGNOSTICS");
     writeLog("================================");
 
-    // ====================================
     // PHASE 1 — APPLICATION INTEGRATION
-    // ====================================
 
     writeLog("ЭТАП 1/5 — ИНТЕГРАЦИЯ ПРИЛОЖЕНИЯ");
 
@@ -180,9 +180,7 @@ async function runTest5() {
         : "Безопасный контекст не подтверждён"
     );
 
-    // ====================================
     // PHASE 2 — AI MODULE INTEGRATION
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 2/5 — ПОДКЛЮЧЕНИЕ AI");
@@ -207,7 +205,8 @@ async function runTest5() {
         "unloadModel",
         "isModelLoaded",
         "checkModel",
-        "runDiagnostics"
+        "runDiagnostics",
+        "checkModelFiles"
       ];
 
       for (const name of requiredAIFunctions) {
@@ -224,7 +223,7 @@ async function runTest5() {
       addCheck(
         checks,
         "Версия AI-модуля",
-        ai.AI_DIAGNOSTICS_VERSION === "1.0.0",
+        ai.AI_DIAGNOSTICS_VERSION === "1.2.0",
         String(ai.AI_DIAGNOSTICS_VERSION)
       );
 
@@ -237,9 +236,7 @@ async function runTest5() {
       );
     }
 
-    // ====================================
     // PHASE 3 — GPU MODULE INTEGRATION
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 3/5 — ПОДКЛЮЧЕНИЕ GPU");
@@ -275,9 +272,7 @@ async function runTest5() {
         "Функция остановки доступна"
       );
 
-      writeLog(
-        "ℹ️ GPU-нагрузка не запускалась."
-      );
+      writeLog("ℹ️ GPU-нагрузка не запускалась.");
 
     } catch (error) {
       addCheck(
@@ -288,9 +283,7 @@ async function runTest5() {
       );
     }
 
-    // ====================================
     // PHASE 4 — SAFE AI DIAGNOSTICS
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 4/5 — БЕЗОПАСНАЯ ДИАГНОСТИКА AI");
@@ -413,9 +406,7 @@ async function runTest5() {
       );
     }
 
-    // ====================================
     // PHASE 5 — FINAL INTEGRATION
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 5/5 — ИТОГОВАЯ ПРОВЕРКА");
@@ -443,9 +434,7 @@ async function runTest5() {
       "Необработанных Promise: " + promiseErrors
     );
 
-    // ====================================
     // FINAL REPORT
-    // ====================================
 
     const passed = checks.filter(
       item => item.success
@@ -498,10 +487,7 @@ async function runTest5() {
 
   } finally {
     window.removeEventListener("error", onRuntimeError);
-    window.removeEventListener(
-      "unhandledrejection",
-      onPromiseError
-    );
+    window.removeEventListener("unhandledrejection", onPromiseError);
 
     unlockInterface();
 
@@ -510,9 +496,7 @@ async function runTest5() {
   }
 }
 
-// ========================================
 // TEST 5 BUTTON
-// ========================================
 
 function installTest5Button() {
   const panels = Array.from(
