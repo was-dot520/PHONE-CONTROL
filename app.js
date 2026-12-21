@@ -5,7 +5,7 @@ const TEST_VERSION = "2.0.0";
 const UI_TEST_VERSION = "1.0.0";
 const STABILITY_TEST_VERSION = "1.0.1";
 
-const AI_MODULE = "./ai_model.js?v=4";
+const AI_MODULE = "./ai_model.js?v=5";
 const GPU_MODULE = "./gpu_test.js?v=451";
 
 let aiModule = null;
