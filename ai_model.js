@@ -6,11 +6,11 @@ import {
 } from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1";
 
 // ========================================
-// PHONE CONTROL — AI MODULE 1.1.0
+// PHONE CONTROL — AI MODULE 1.2.0
 // ========================================
 
-export const AI_MODULE_VERSION = "1.1.0";
-export const AI_DIAGNOSTICS_VERSION = "1.1.0";
+export const AI_MODULE_VERSION = "1.2.0";
+export const AI_DIAGNOSTICS_VERSION = "1.2.0";
 
 env.allowLocalModels = false;
 env.allowRemoteModels = true;
@@ -120,6 +120,85 @@ export async function checkRuntime() {
 }
 
 // ========================================
+// MODEL FILE CHECK
+// ========================================
+
+export async function checkModelFiles() {
+  const files = [
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json"
+  ];
+
+  const baseURL =
+    "https://huggingface.co/" +
+    MODEL_ID +
+    "/resolve/main/";
+
+  const checks = await Promise.all(
+    files.map(async (file) => {
+      try {
+        if (typeof fetch !== "function") {
+          throw new Error("Fetch API недоступен.");
+        }
+
+        const controller =
+          typeof AbortController !== "undefined"
+            ? new AbortController()
+            : null;
+
+        const timeout = controller
+          ? setTimeout(() => controller.abort(), 10000)
+          : null;
+
+        try {
+          const response = await fetch(
+            baseURL + file,
+            {
+              method: "HEAD",
+              cache: "no-store",
+              signal: controller?.signal
+            }
+          );
+
+          return {
+            name: "Model file: " + file,
+            success: response.ok,
+            details: "HTTP " + response.status
+          };
+        } finally {
+          if (timeout !== null) {
+            clearTimeout(timeout);
+          }
+        }
+      } catch (error) {
+        return {
+          name: "Model file: " + file,
+          success: false,
+          details: String(error?.message || error)
+        };
+      }
+    })
+  );
+
+  const passed = checks.filter(
+    item => item.success
+  ).length;
+
+  return {
+    success: passed === files.length,
+    modelId: MODEL_ID,
+    checks,
+    total: checks.length,
+    passed,
+    failed: checks.length - passed,
+    note:
+      "Проверена доступность файлов через HEAD-запросы. " +
+      "Содержимое файлов и веса модели не скачивались."
+  };
+}
+
+// ========================================
 // DIAGNOSTIC HELPERS
 // ========================================
 
@@ -212,6 +291,11 @@ export function checkModel() {
   ));
 
   checks.push(createCheck(
+    "Model files check function",
+    typeof checkModelFiles === "function"
+  ));
+
+  checks.push(createCheck(
     "State consistency",
     !(loading && generator !== null) &&
     !(generating && generator === null)
@@ -244,6 +328,28 @@ export async function runDiagnostics() {
   const basic = checkModel();
 
   checks.push(...basic.checks);
+
+  let filesResult;
+
+  try {
+    filesResult = await checkModelFiles();
+    checks.push(...filesResult.checks);
+  } catch (error) {
+    filesResult = {
+      success: false,
+      checks: [],
+      total: 0,
+      passed: 0,
+      failed: 0,
+      note: String(error?.message || error)
+    };
+
+    checks.push(createCheck(
+      "Model files check",
+      false,
+      filesResult.note
+    ));
+  }
 
   let loadBlocked = false;
 
@@ -339,29 +445,34 @@ export async function runDiagnostics() {
       modelLoadingAllowed: ALLOW_MODEL_LOAD
     },
 
+    modelFiles: filesResult,
+
     tokenizer: {
       configured: true,
       available: Boolean(
         generator && generator.tokenizer
       ),
       tested: false,
-      reason: generator
-        ? "Токенизатор доступен через загруженный pipeline."
-        : "Токенизатор будет доступен после загрузки модели."
+      reason:
+        "Доступность файлов токенизатора проверяется отдельно. " +
+        "Реальная работа токенизатора проверяется после загрузки модели."
     },
 
     limitations: [
-      "Реальная загрузка модели не проверялась.",
+      "Реальная загрузка модели не выполнялась.",
       "Генерация текста не запускалась.",
-      "Токенизатор ещё не проверен на реальной модели.",
-      "Фактическое использование GPU моделью не проверялось."
+      "Токенизатор не проверялся на реальной модели.",
+      "Фактическое использование GPU моделью не проверялось.",
+      "HEAD-запросы не проверяют содержимое файлов и веса модели."
     ],
 
     report:
       "AI DIAGNOSTICS " +
       AI_DIAGNOSTICS_VERSION +
       "\nРезультат: " + passed + "/" + checks.length +
-      "\nОшибок: " + failed
+      "\nОшибок: " + failed +
+      "\nФайлы модели: " +
+      filesResult.passed + "/" + filesResult.total
   };
 }
 
@@ -383,6 +494,7 @@ export async function loadModel() {
   }
 
   loading = true;
+  let loadedGenerator = null;
 
   try {
     reportProgress({
@@ -399,11 +511,24 @@ export async function loadModel() {
     }
 
     reportProgress({
-      status: "Подготовка нейросети...",
+      status: "Проверка файлов модели...",
       progress: 2
     });
 
-    const loadedGenerator = await pipeline(
+    const files = await checkModelFiles();
+
+    if (!files.success) {
+      throw new Error(
+        "Не все необходимые файлы модели доступны."
+      );
+    }
+
+    reportProgress({
+      status: "Подготовка нейросети...",
+      progress: 5
+    });
+
+    loadedGenerator = await pipeline(
       "text-generation",
       MODEL_ID,
       {
@@ -435,27 +560,39 @@ export async function loadModel() {
       );
     }
 
-    generator = loadedGenerator;
-
     reportProgress({
       status: "Проверка токенизатора...",
       progress: 98
     });
 
-    if (!generator.tokenizer) {
+    if (!loadedGenerator.tokenizer) {
       throw new Error(
         "Модель загружена, но токенизатор не обнаружен."
       );
     }
 
+    generator = loadedGenerator;
+    loadedGenerator = null;
+
     reportProgress({
-      status: "Лара готова!",
+      status: "ИИ готов!",
       progress: 100
     });
 
     return true;
 
   } catch (error) {
+    if (
+      loadedGenerator &&
+      typeof loadedGenerator.dispose === "function"
+    ) {
+      try {
+        await loadedGenerator.dispose();
+      } catch (disposeError) {
+        // Не заменяем первоначальную ошибку.
+      }
+    }
+
     generator = null;
 
     reportProgress({
@@ -481,7 +618,7 @@ export async function askAI(message) {
   }
 
   if (generating) {
-    throw new Error("Лара уже формирует ответ.");
+    throw new Error("ИИ уже формирует ответ.");
   }
 
   if (
@@ -499,9 +636,9 @@ export async function askAI(message) {
       {
         role: "system",
         content:
-          "Ты Лара, ИИ-помощница PHONE CONTROL. " +
+          "Ты ИИ-помощник PHONE CONTROL. " +
           "Отвечай на русском языке. " +
-          "Будь дружелюбной, спокойной и полезной. " +
+          "Будь дружелюбным, спокойным и полезным. " +
           "Отвечай по существу. " +
           "Не повторяй одно и то же. " +
           "Если не знаешь ответ, честно скажи об этом."
@@ -533,7 +670,7 @@ export async function askAI(message) {
     answer = String(answer).trim();
 
     if (!answer) {
-      return "Я не смогла сформировать ответ. Попробуй ещё раз.";
+      return "Не удалось сформировать ответ. Попробуй ещё раз.";
     }
 
     return answer;
