@@ -1,7 +1,7 @@
 
-const TEST6_VERSION = "1.0.0";
+const TEST6_VERSION = "1.0.1";
 
-const AI_MODULE = "./ai_model.js?v=4";
+const AI_MODULE = "./ai_model.js?v=6";
 const GPU_MODULE = "./gpu_test.js?v=451";
 
 const GPU_ROUNDS = 2;
@@ -192,10 +192,7 @@ async function runTest6() {
   };
 
   window.addEventListener("error", onRuntimeError);
-  window.addEventListener(
-    "unhandledrejection",
-    onPromiseError
-  );
+  window.addEventListener("unhandledrejection", onPromiseError);
 
   const startedAt = performance.now();
 
@@ -210,9 +207,7 @@ async function runTest6() {
     writeLog("Режим: CONTROLLED DIAGNOSTICS");
     writeLog("================================");
 
-    // ====================================
     // PHASE 1 — MODULE INTEGRATION
-    // ====================================
 
     writeLog("ЭТАП 1 — ПОДКЛЮЧЕНИЕ МОДУЛЕЙ");
 
@@ -233,7 +228,8 @@ async function runTest6() {
         "askAI",
         "stopGeneration",
         "unloadModel",
-        "isModelLoaded"
+        "isModelLoaded",
+        "checkModelFiles"
       ];
 
       for (const name of aiFunctions) {
@@ -250,7 +246,7 @@ async function runTest6() {
       addCheck(
         checks,
         "Версия AI",
-        ai.AI_DIAGNOSTICS_VERSION === "1.0.0",
+        ai.AI_DIAGNOSTICS_VERSION === "1.2.0",
         String(ai.AI_DIAGNOSTICS_VERSION)
       );
 
@@ -307,9 +303,7 @@ async function runTest6() {
       );
     }
 
-    // ====================================
     // PHASE 2 — AI DIAGNOSTICS
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 2 — ДИАГНОСТИКА AI");
@@ -444,9 +438,7 @@ async function runTest6() {
       );
     }
 
-    // ====================================
     // PHASE 3 — GPU AVAILABILITY
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 3 — ДОСТУПНОСТЬ GPU");
@@ -469,9 +461,7 @@ async function runTest6() {
         : "Небезопасный контекст"
     );
 
-    // ====================================
     // PHASE 4 — CONTROLLED GPU TEST
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 4 — ОГРАНИЧЕННАЯ GPU-НАГРУЗКА");
@@ -542,9 +532,7 @@ async function runTest6() {
       );
     }
 
-    // ====================================
     // PHASE 5 — STABILITY
-    // ====================================
 
     if (!stopRequested) {
       await runStabilityTest(checks);
@@ -552,9 +540,7 @@ async function runTest6() {
       writeLog("⚠️ Наблюдение за стабильностью пропущено.");
     }
 
-    // ====================================
     // PHASE 6 — ERROR MONITORING
-    // ====================================
 
     writeLog("--------------------------------");
     writeLog("ЭТАП 6 — МОНИТОРИНГ ОШИБОК");
@@ -588,10 +574,7 @@ async function runTest6() {
 
   } finally {
     window.removeEventListener("error", onRuntimeError);
-    window.removeEventListener(
-      "unhandledrejection",
-      onPromiseError
-    );
+    window.removeEventListener("unhandledrejection", onPromiseError);
 
     if (gpu && stopRequested) {
       try {
