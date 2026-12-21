@@ -1,7 +1,8 @@
 
-const APP_VERSION = "2.4.0";
+const APP_VERSION = "2.5.0";
 const GPU_TEST_VERSION = "4.5.1";
 const TEST_VERSION = "2.0.0";
+const UI_TEST_VERSION = "1.0.0";
 
 const AI_MODULE = "./ai_model.js?v=4";
 const GPU_MODULE = "./gpu_test.js?v=451";
@@ -10,6 +11,12 @@ let aiModule = null;
 let gpuModule = null;
 let gpuRunning = false;
 let aiDiagnosticsRunning = false;
+let uiTestRunning = false;
+
+let runtimeErrorCount = 0;
+let unhandledRejectionCount = 0;
+
+const registeredHandlers = new Map();
 
 // ========================================
 // DOM
@@ -39,6 +46,11 @@ const sendButton = document.getElementById("sendButton");
 // ========================================
 
 function log(message) {
+  if (!chatElement) {
+    console.error("Chat element не найден:", message);
+    return;
+  }
+
   const item = document.createElement("div");
 
   item.className = "message";
@@ -49,25 +61,36 @@ function log(message) {
 }
 
 function setStatus(message) {
+  if (!statusElement) return;
+
   statusElement.textContent = "● " + message;
 }
 
 function setLoading(stage, percent = null) {
+  if (!loadingPanel || !loadingStage) return;
+
   loadingPanel.style.display = "block";
   loadingStage.textContent = stage;
 
   if (typeof percent === "number") {
     const safePercent = Math.max(0, Math.min(100, percent));
 
-    loadingPercent.textContent = safePercent + "%";
-    loadingFill.style.width = safePercent + "%";
-  } else {
+    if (loadingPercent) {
+      loadingPercent.textContent = safePercent + "%";
+    }
+
+    if (loadingFill) {
+      loadingFill.style.width = safePercent + "%";
+    }
+  } else if (loadingPercent) {
     loadingPercent.textContent = "Ожидание...";
   }
 }
 
 function hideLoading() {
-  loadingPanel.style.display = "none";
+  if (loadingPanel) {
+    loadingPanel.style.display = "none";
+  }
 }
 
 // ========================================
@@ -82,6 +105,62 @@ function setBusy(button, busy, text) {
   if (text) {
     button.textContent = text;
   }
+}
+
+// ========================================
+// EVENT REGISTRATION TRACKING
+// ========================================
+
+function trackHandler(name, element, eventName) {
+  if (!element) return;
+
+  const key = name + ":" + eventName;
+
+  registeredHandlers.set(key, {
+    name,
+    eventName,
+    element
+  });
+}
+
+function hasRegisteredHandler(name, eventName) {
+  return registeredHandlers.has(name + ":" + eventName);
+}
+
+// ========================================
+// COMMAND CLASSIFICATION
+// ========================================
+
+function classifyCommand(message) {
+  const command = String(message || "").trim().toLowerCase();
+
+  if (!command) return "empty";
+
+  if (command === "gpu" || command === "test 2") {
+    return "test2";
+  }
+
+  if (command === "test 3") {
+    return "test3";
+  }
+
+  if (command === "память") {
+    return "memory";
+  }
+
+  if (command === "стоп gpu") {
+    return "stopgpu";
+  }
+
+  if (command === "test 1" || command === "проверка ии") {
+    return "test1";
+  }
+
+  if (command === "статус") {
+    return "status";
+  }
+
+  return "ai";
 }
 
 // ========================================
@@ -129,7 +208,7 @@ async function getAI() {
 // ========================================
 
 async function checkAIModule() {
-  if (gpuRunning || aiDiagnosticsRunning) {
+  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
     log("⚠️ Сейчас выполняется другая комплексная проверка.");
     return;
   }
@@ -206,6 +285,11 @@ async function checkAIModule() {
 // ========================================
 
 async function loadAI() {
+  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
+    log("⚠️ Дождись завершения текущей проверки.");
+    return;
+  }
+
   setBusy(loadAIButton, true);
 
   try {
@@ -283,8 +367,6 @@ async function collectMemoryInfo() {
     info.checks.push({ name, success, details });
   }
 
-  // Device RAM estimate
-
   if (typeof navigator.deviceMemory === "number") {
     info.values.deviceMemory = navigator.deviceMemory;
 
@@ -302,8 +384,6 @@ async function collectMemoryInfo() {
 
     info.warnings.push("Браузер не предоставляет оценку RAM устройства.");
   }
-
-  // JavaScript heap
 
   const heap = performance.memory;
 
@@ -333,8 +413,6 @@ async function collectMemoryInfo() {
 
     info.warnings.push("Браузер не предоставляет подробную статистику JS Heap.");
   }
-
-  // Browser storage
 
   if (navigator.storage?.estimate) {
     try {
@@ -396,42 +474,20 @@ function printMemoryInfo(info) {
   if (info.values.heap) {
     const heap = info.values.heap;
 
-    log(
-      "Используется JS Heap: " +
-      (heap.used / 1048576).toFixed(2) +
-      " MB"
-    );
-
-    log(
-      "Выделено JS Heap: " +
-      (heap.total / 1048576).toFixed(2) +
-      " MB"
-    );
-
-    log(
-      "Лимит JS Heap: " +
-      (heap.limit / 1048576).toFixed(2) +
-      " MB"
-    );
+    log("Используется JS Heap: " + (heap.used / 1048576).toFixed(2) + " MB");
+    log("Выделено JS Heap: " + (heap.total / 1048576).toFixed(2) + " MB");
+    log("Лимит JS Heap: " + (heap.limit / 1048576).toFixed(2) + " MB");
   }
 
   if (info.values.storage) {
     const storage = info.values.storage;
 
     if (typeof storage.usage === "number") {
-      log(
-        "Использовано хранилища: " +
-        (storage.usage / 1048576).toFixed(2) +
-        " MB"
-      );
+      log("Использовано хранилища: " + (storage.usage / 1048576).toFixed(2) + " MB");
     }
 
     if (typeof storage.quota === "number") {
-      log(
-        "Квота хранилища: " +
-        (storage.quota / 1048576).toFixed(2) +
-        " MB"
-      );
+      log("Квота хранилища: " + (storage.quota / 1048576).toFixed(2) + " MB");
     }
   }
 
@@ -439,8 +495,6 @@ function printMemoryInfo(info) {
     log("⚠️ " + warning);
   }
 }
-
-// Standalone memory button
 
 async function checkMemory() {
   log("================================");
@@ -511,12 +565,7 @@ async function probeWebGPU() {
   }
 
   if (!navigator.gpu) {
-    addCheck(
-      "WebGPU API",
-      false,
-      "navigator.gpu недоступен"
-    );
-
+    addCheck("WebGPU API", false, "navigator.gpu недоступен");
     result.error = "WebGPU API недоступен.";
     return result;
   }
@@ -527,18 +576,12 @@ async function probeWebGPU() {
     const adapter = await navigator.gpu.requestAdapter();
 
     if (!adapter) {
-      addCheck(
-        "GPU-адаптер",
-        false,
-        "Браузер не вернул адаптер"
-      );
-
+      addCheck("GPU-адаптер", false, "Браузер не вернул адаптер");
       result.error = "GPU-адаптер не найден.";
       return result;
     }
 
     result.adapter = adapter;
-
     addCheck("GPU-адаптер", true, "Адаптер получен");
 
     result.features = Array.from(adapter.features || []);
@@ -550,22 +593,13 @@ async function probeWebGPU() {
       maxComputeInvocationsPerWorkgroup: adapter.limits?.maxComputeInvocationsPerWorkgroup
     };
 
-    addCheck(
-      "GPU limits",
-      Boolean(adapter.limits),
-      "Информация о лимитах получена"
-    );
+    addCheck("GPU limits", Boolean(adapter.limits), "Информация о лимитах получена");
 
     try {
       const device = await adapter.requestDevice();
 
       if (!device) {
-        addCheck(
-          "GPU device",
-          false,
-          "Устройство не создано"
-        );
-
+        addCheck("GPU device", false, "Устройство не создано");
         result.error = "Не удалось создать GPU device.";
         return result;
       }
@@ -593,22 +627,12 @@ async function probeWebGPU() {
       );
 
     } catch (error) {
-      addCheck(
-        "GPU device",
-        false,
-        error.message || "Ошибка создания устройства"
-      );
-
+      addCheck("GPU device", false, error.message || "Ошибка создания устройства");
       result.error = error.message || "Ошибка создания GPU device.";
     }
 
   } catch (error) {
-    addCheck(
-      "Получение GPU-адаптера",
-      false,
-      error.message || "Ошибка WebGPU"
-    );
-
+    addCheck("Получение GPU-адаптера", false, error.message || "Ошибка WebGPU");
     result.error = error.message || "Ошибка WebGPU.";
   }
 
@@ -627,20 +651,17 @@ function printGPUProbe(result) {
     );
   }
 
-  if (result.features.length > 0) {
-    log("GPU features: " + result.features.join(", "));
-  } else {
-    log("GPU features: список пуст или недоступен.");
-  }
+  log(
+    result.features.length > 0
+      ? "GPU features: " + result.features.join(", ")
+      : "GPU features: список пуст или недоступен."
+  );
 
   if (result.limits) {
     log("GPU LIMITS:");
 
     for (const [name, value] of Object.entries(result.limits)) {
-      log(
-        name + ": " +
-        (value === undefined ? "Недоступно" : value)
-      );
+      log(name + ": " + (value === undefined ? "Недоступно" : value));
     }
   }
 
@@ -654,7 +675,7 @@ function printGPUProbe(result) {
 // ========================================
 
 async function runTest2() {
-  if (gpuRunning || aiDiagnosticsRunning) {
+  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
     log("⚠️ Сначала дождись завершения текущей проверки.");
     return;
   }
@@ -687,16 +708,12 @@ async function runTest2() {
     log("Версия теста: " + TEST_VERSION);
     log("================================");
 
-    // Phase 1: WebGPU
-
     log("ЭТАП 1/3 — ПРОВЕРКА WEBGPU");
 
     probeResult = await probeWebGPU();
 
     printGPUProbe(probeResult);
     addChecks(probeResult.checks, "WebGPU: ");
-
-    // Release temporary device before GPU module test.
 
     if (probeResult.device) {
       try {
@@ -717,8 +734,6 @@ async function runTest2() {
         });
       }
     }
-
-    // Phase 2: Existing GPU test
 
     log("--------------------------------");
     log("ЭТАП 2/3 — ВЫЧИСЛИТЕЛЬНЫЙ GPU TEST");
@@ -756,19 +771,11 @@ async function runTest2() {
         log("УРОВНИ GPU:");
 
         for (const level of gpuTestResult.levels) {
-          log(
-            typeof level === "string"
-              ? level
-              : JSON.stringify(level)
-          );
+          log(typeof level === "string" ? level : JSON.stringify(level));
         }
       }
 
-      log(
-        "Время GPU TEST: " +
-        (gpuTestResult.totalTime ?? "Не указано") +
-        " ms"
-      );
+      log("Время GPU TEST: " + (gpuTestResult.totalTime ?? "Не указано") + " ms");
 
       if (gpuTestResult.stopped) {
         stopped = true;
@@ -790,8 +797,6 @@ async function runTest2() {
       log(error.message || error);
     }
 
-    // Phase 3: Memory
-
     log("--------------------------------");
     log("ЭТАП 3/3 — ПАМЯТЬ И ХРАНИЛИЩЕ");
 
@@ -799,8 +804,6 @@ async function runTest2() {
 
     printMemoryInfo(memoryInfo);
     addChecks(memoryInfo.checks, "Memory: ");
-
-    // Final report
 
     const passed = allChecks.filter(check => check.success).length;
     const failed = allChecks.length - passed;
@@ -880,17 +883,9 @@ async function runTest2() {
   }
 }
 
-// ========================================
-// GPU BUTTON
-// ========================================
-
 async function checkGPU() {
   await runTest2();
 }
-
-// ========================================
-// STOP GPU
-// ========================================
 
 async function stopGPU() {
   try {
@@ -905,6 +900,329 @@ async function stopGPU() {
   } catch (error) {
     log("⚠️ Ошибка остановки GPU:");
     log(error.message || error);
+  }
+}
+
+// ========================================
+// TEST 3 — INTERFACE + INTERACTION
+// ========================================
+
+async function runTest3() {
+  if (gpuRunning || aiDiagnosticsRunning || uiTestRunning) {
+    log("⚠️ Сначала дождись завершения текущей проверки.");
+    return;
+  }
+
+  uiTestRunning = true;
+
+  const checks = [];
+
+  function addCheck(name, success, details = "") {
+    checks.push({
+      name,
+      success: Boolean(success),
+      details
+    });
+
+    log(
+      (success ? "✓ " : "✗ ") +
+      name +
+      (details ? " — " + details : "")
+    );
+  }
+
+  try {
+    log("================================");
+    log("PHONE CONTROL — TEST 3");
+    log("INTERFACE + INTERACTION");
+    log("Версия теста: " + UI_TEST_VERSION);
+    log("================================");
+
+    // Phase 1: DOM elements
+
+    log("ЭТАП 1/5 — DOM ИНТЕРФЕЙС");
+
+    const requiredElements = [
+      ["status", statusElement],
+      ["chat", chatElement],
+      ["messageInput", messageInput],
+      ["loadingPanel", loadingPanel],
+      ["loadingStage", loadingStage],
+      ["loadingPercent", loadingPercent],
+      ["loadingFill", loadingFill]
+    ];
+
+    for (const [name, element] of requiredElements) {
+      addCheck(
+        "DOM: " + name,
+        Boolean(element && element.isConnected),
+        element && element.isConnected
+          ? "Элемент найден в документе"
+          : "Элемент отсутствует"
+      );
+    }
+
+    // Phase 2: Buttons
+
+    log("--------------------------------");
+    log("ЭТАП 2/5 — КНОПКИ И ОБРАБОТЧИКИ");
+
+    const requiredButtons = [
+      ["connectButton", connectButton],
+      ["loadAIButton", loadAIButton],
+      ["unloadAIButton", unloadAIButton],
+      ["stopAIButton", stopAIButton],
+      ["checkAIButton", checkAIButton],
+      ["memoryButton", memoryButton],
+      ["gpuButton", gpuButton],
+      ["stopGPUButton", stopGPUButton],
+      ["sendButton", sendButton]
+    ];
+
+    for (const [name, button] of requiredButtons) {
+      addCheck(
+        "Кнопка: " + name,
+        Boolean(button && button.isConnected),
+        button && button.isConnected
+          ? "Кнопка найдена"
+          : "Кнопка отсутствует"
+      );
+    }
+
+    const buttonHandlerNames = [
+      "connectButton",
+      "loadAIButton",
+      "unloadAIButton",
+      "stopAIButton",
+      "checkAIButton",
+      "memoryButton",
+      "gpuButton",
+      "stopGPUButton",
+      "sendButton"
+    ];
+
+    for (const name of buttonHandlerNames) {
+      addCheck(
+        "Обработчик click: " + name,
+        hasRegisteredHandler(name, "click"),
+        hasRegisteredHandler(name, "click")
+          ? "Обработчик зарегистрирован"
+          : "Обработчик не зарегистрирован"
+      );
+    }
+
+    addCheck(
+      "Обработчик Enter",
+      hasRegisteredHandler("messageInput", "keydown"),
+      hasRegisteredHandler("messageInput", "keydown")
+        ? "Обработчик клавиатуры зарегистрирован"
+        : "Обработчик клавиатуры не зарегистрирован"
+    );
+
+    // Phase 3: Input field
+
+    log("--------------------------------");
+    log("ЭТАП 3/5 — ПОЛЕ ВВОДА");
+
+    if (messageInput && messageInput.isConnected) {
+      const originalValue = messageInput.value;
+
+      try {
+        messageInput.value = "  PHONE CONTROL TEST  ";
+
+        addCheck(
+          "Ввод текста",
+          messageInput.value === "  PHONE CONTROL TEST  ",
+          "Поле принимает текст"
+        );
+
+        const trimmed = messageInput.value.trim();
+
+        addCheck(
+          "Очистка пробелов",
+          trimmed === "PHONE CONTROL TEST",
+          "trim() возвращает ожидаемый текст"
+        );
+
+        messageInput.value = "";
+
+        addCheck(
+          "Очистка поля",
+          messageInput.value === "",
+          "Поле можно очистить"
+        );
+
+      } finally {
+        messageInput.value = originalValue;
+      }
+    } else {
+      addCheck("Проверка поля ввода", false, "Поле отсутствует");
+    }
+
+    // Phase 4: Command classification
+
+    log("--------------------------------");
+    log("ЭТАП 4/5 — ОБРАБОТКА КОМАНД");
+
+    const commandTests = [
+      ["test 1", "test1"],
+      ["проверка ии", "test1"],
+      ["gpu", "test2"],
+      ["test 2", "test2"],
+      ["test 3", "test3"],
+      ["память", "memory"],
+      ["стоп gpu", "stopgpu"],
+      ["статус", "status"],
+      ["обычный текст", "ai"],
+      ["", "empty"]
+    ];
+
+    for (const [input, expected] of commandTests) {
+      const actual = classifyCommand(input);
+
+      addCheck(
+        "Команда: " + (input || "(пустая строка)"),
+        actual === expected,
+        "Ожидалось: " + expected + "; получено: " + actual
+      );
+    }
+
+    addCheck(
+      "Команды без учёта регистра",
+      classifyCommand("TEST 3") === "test3",
+      "Верхний регистр распознаётся"
+    );
+
+    addCheck(
+      "Команды с пробелами",
+      classifyCommand("  test 3  ") === "test3",
+      "Лишние пробелы по краям удаляются"
+    );
+
+    // Phase 5: Safe interface behavior
+
+    log("--------------------------------");
+    log("ЭТАП 5/5 — РАБОТА ИНТЕРФЕЙСА");
+
+    if (chatElement && chatElement.isConnected) {
+      const probe = document.createElement("div");
+
+      probe.className = "message";
+      probe.textContent = "PHONE CONTROL TEST 3 PROBE";
+
+      try {
+        chatElement.appendChild(probe);
+
+        addCheck(
+          "Добавление сообщения в чат",
+          probe.parentElement === chatElement,
+          "Сообщение добавлено в DOM"
+        );
+
+        addCheck(
+          "Текст сообщения",
+          probe.textContent === "PHONE CONTROL TEST 3 PROBE",
+          "Текст отображается корректно"
+        );
+
+      } finally {
+        probe.remove();
+      }
+    } else {
+      addCheck("Добавление сообщения в чат", false, "Чат отсутствует");
+    }
+
+    if (statusElement && statusElement.isConnected) {
+      const originalStatus = statusElement.textContent;
+
+      try {
+        setStatus("TEST 3");
+
+        addCheck(
+          "Обновление статуса",
+          statusElement.textContent === "● TEST 3",
+          "Статус обновляется"
+        );
+
+      } finally {
+        statusElement.textContent = originalStatus;
+      }
+    } else {
+      addCheck("Обновление статуса", false, "Элемент статуса отсутствует");
+    }
+
+    addCheck(
+      "Счётчик ошибок JavaScript",
+      runtimeErrorCount === 0,
+      "Зафиксировано ошибок: " + runtimeErrorCount
+    );
+
+    addCheck(
+      "Счётчик необработанных Promise",
+      unhandledRejectionCount === 0,
+      "Зафиксировано ошибок: " + unhandledRejectionCount
+    );
+
+    // Final report
+
+    const passed = checks.filter(check => check.success).length;
+    const failed = checks.length - passed;
+    const success = failed === 0;
+
+    log("================================");
+    log("PHONE CONTROL — TEST 3 REPORT");
+    log("================================");
+
+    log("Версия: " + UI_TEST_VERSION);
+    log("Всего проверок: " + checks.length);
+    log("Успешно: " + passed);
+    log("Ошибок: " + failed);
+
+    log("--------------------------------");
+    log("ПОДРОБНЫЕ РЕЗУЛЬТАТЫ");
+
+    for (const check of checks) {
+      log(
+        (check.success ? "✓ " : "✗ ") +
+        check.name +
+        (check.details ? " — " + check.details : "")
+      );
+    }
+
+    log("--------------------------------");
+    log("ИТОГ");
+
+    log("DOM интерфейс: " + (statusElement && chatElement ? "Проверен" : "Есть проблемы"));
+    log("Кнопки: " + (requiredButtons.every(item => item[1]) ? "Найдены" : "Есть отсутствующие"));
+    log("Обработчики: " + (buttonHandlerNames.every(name => hasRegisteredHandler(name, "click")) ? "Проверены" : "Есть проблемы"));
+    log("Распознавание команд: Проверено");
+    log("Нейросеть загружалась: Нет");
+    log("Команды управления телефоном выполнялись: Нет");
+
+    log("--------------------------------");
+
+    if (success) {
+      log("✓ TEST 3 ЗАВЕРШЁН УСПЕШНО.");
+    } else {
+      log("✗ TEST 3 ОБНАРУЖИЛ ПРОБЛЕМЫ.");
+    }
+
+    log("Итог проверок: " + passed + "/" + checks.length);
+    log("================================");
+
+    log("ОГРАНИЧЕНИЯ TEST 3:");
+    log("⚠️ Проверяется регистрация обработчиков, а не реальное нажатие каждой кнопки.");
+    log("⚠️ Не проверяется управление Android.");
+    log("⚠️ Не проверяется реальная генерация ответов нейросетью.");
+    log("⚠️ Не проверяется работа интерфейса после длительной непрерывной нагрузки.");
+    log("⚠️ Счётчики ошибок учитывают ошибки, замеченные после запуска приложения.");
+    log("================================");
+
+  } catch (error) {
+    log("✗ Критическая ошибка TEST 3:");
+    log(error.message || error);
+  } finally {
+    uiTestRunning = false;
   }
 }
 
@@ -924,6 +1242,11 @@ function connectPhone() {
 // ========================================
 
 async function sendMessage() {
+  if (!messageInput) {
+    log("⚠️ Поле ввода не найдено.");
+    return;
+  }
+
   const message = messageInput.value.trim();
 
   if (!message) return;
@@ -932,29 +1255,34 @@ async function sendMessage() {
 
   log("Вы: " + message);
 
-  const command = message.toLowerCase();
+  const command = classifyCommand(message);
 
-  if (command === "gpu" || command === "test 2") {
+  if (command === "test2") {
     await runTest2();
     return;
   }
 
-  if (command === "память") {
+  if (command === "test3") {
+    await runTest3();
+    return;
+  }
+
+  if (command === "memory") {
     await checkMemory();
     return;
   }
 
-  if (command === "стоп gpu") {
+  if (command === "stopgpu") {
     await stopGPU();
     return;
   }
 
-  if (command === "test 1" || command === "проверка ии") {
+  if (command === "test1") {
     await checkAIModule();
     return;
   }
 
-  if (command === "статус") {
+  if (command === "status") {
     try {
       const ai = await getAI();
 
@@ -968,6 +1296,8 @@ async function sendMessage() {
 
     return;
   }
+
+  if (command === "empty") return;
 
   try {
     const ai = await getAI();
@@ -993,13 +1323,14 @@ async function sendMessage() {
 // INITIALIZATION
 // ========================================
 
-function registerButton(button, callback) {
+function registerButton(name, button, callback) {
   if (!button) {
-    log("⚠️ Не найдена одна из кнопок.");
+    log("⚠️ Не найдена кнопка: " + name);
     return;
   }
 
   button.addEventListener("click", callback);
+  trackHandler(name, button, "click");
 }
 
 function initialize() {
@@ -1008,15 +1339,15 @@ function initialize() {
   log("⚙️ Система управления подключена.");
   log("Ожидаю команд...");
 
-  registerButton(connectButton, connectPhone);
-  registerButton(loadAIButton, loadAI);
-  registerButton(unloadAIButton, unloadAI);
-  registerButton(stopAIButton, stopAI);
-  registerButton(checkAIButton, checkAIModule);
-  registerButton(memoryButton, checkMemory);
-  registerButton(gpuButton, checkGPU);
-  registerButton(stopGPUButton, stopGPU);
-  registerButton(sendButton, sendMessage);
+  registerButton("connectButton", connectButton, connectPhone);
+  registerButton("loadAIButton", loadAIButton, loadAI);
+  registerButton("unloadAIButton", unloadAIButton, unloadAI);
+  registerButton("stopAIButton", stopAIButton, stopAI);
+  registerButton("checkAIButton", checkAIButton, checkAIModule);
+  registerButton("memoryButton", memoryButton, checkMemory);
+  registerButton("gpuButton", gpuButton, checkGPU);
+  registerButton("stopGPUButton", stopGPUButton, stopGPU);
+  registerButton("sendButton", sendButton, sendMessage);
 
   if (messageInput) {
     messageInput.addEventListener("keydown", event => {
@@ -1024,12 +1355,15 @@ function initialize() {
         sendMessage();
       }
     });
+
+    trackHandler("messageInput", messageInput, "keydown");
   }
 
   log("✓ Все обработчики кнопок подключены.");
   log("✓ Диагностика AI: " + APP_VERSION);
   log("✓ GPU-модуль: " + GPU_TEST_VERSION);
   log("✓ Комплексный тест: " + TEST_VERSION);
+  log("✓ Диагностика интерфейса: " + UI_TEST_VERSION);
   log("⚠️ Загрузка нейросети остаётся заблокированной.");
 }
 
@@ -1038,10 +1372,14 @@ function initialize() {
 // ========================================
 
 window.addEventListener("error", event => {
+  runtimeErrorCount++;
+
   log("✗ Ошибка приложения: " + event.message);
 });
 
 window.addEventListener("unhandledrejection", event => {
+  unhandledRejectionCount++;
+
   log(
     "✗ Необработанная ошибка: " +
     (
@@ -1051,5 +1389,9 @@ window.addEventListener("unhandledrejection", event => {
     )
   );
 });
+
+// ========================================
+// START
+// ========================================
 
 initialize();
