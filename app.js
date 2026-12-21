@@ -1,9 +1,9 @@
 
-const APP_VERSION = "2.6.0";
+const APP_VERSION = "2.6.1";
 const GPU_TEST_VERSION = "4.5.1";
 const TEST_VERSION = "2.0.0";
 const UI_TEST_VERSION = "1.0.0";
-const STABILITY_TEST_VERSION = "1.0.0";
+const STABILITY_TEST_VERSION = "1.0.1";
 
 const AI_MODULE = "./ai_model.js?v=4";
 const GPU_MODULE = "./gpu_test.js?v=451";
@@ -131,7 +131,7 @@ function hasRegisteredHandler(name, eventName) {
 }
 
 // ========================================
-// TEST LOCK
+// DIAGNOSTIC LOCK
 // ========================================
 
 function isDiagnosticRunning() {
@@ -405,7 +405,13 @@ async function collectMemoryInfo() {
     info.warnings.push("Браузер не предоставляет оценку RAM устройства.");
   }
 
-  const heap = performance.memory;
+  let heap = null;
+
+  try {
+    heap = performance.memory || null;
+  } catch {
+    heap = null;
+  }
 
   if (
     heap &&
@@ -419,11 +425,7 @@ async function collectMemoryInfo() {
       limit: heap.jsHeapSizeLimit
     };
 
-    addCheck(
-      "Статистика JS Heap",
-      true,
-      "Данные доступны"
-    );
+    addCheck("Статистика JS Heap", true, "Данные доступны");
   } else {
     addCheck(
       "Статистика JS Heap",
@@ -1276,9 +1278,7 @@ async function runTest4() {
     log("Версия теста: " + STABILITY_TEST_VERSION);
     log("================================");
 
-    // ------------------------------------
     // PHASE 1 — RUNTIME STABILITY
-    // ------------------------------------
 
     log("ЭТАП 1/6 — СТАБИЛЬНОСТЬ JAVASCRIPT");
 
@@ -1310,17 +1310,11 @@ async function runTest4() {
     let classificationStable = true;
 
     for (let i = 0; i < 100; i++) {
-      if (classifyCommand("test 4") !== "test4") {
-        classificationStable = false;
-        break;
-      }
-
-      if (classifyCommand("  TEST 3  ") !== "test3") {
-        classificationStable = false;
-        break;
-      }
-
-      if (classifyCommand("") !== "empty") {
+      if (
+        classifyCommand("test 4") !== "test4" ||
+        classifyCommand("  TEST 3  ") !== "test3" ||
+        classifyCommand("") !== "empty"
+      ) {
         classificationStable = false;
         break;
       }
@@ -1329,7 +1323,7 @@ async function runTest4() {
     addCheck(
       "Повторная обработка команд",
       classificationStable,
-      "Проверено до 100 циклов классификации"
+      "Проверено 100 циклов классификации"
     );
 
     let jsonStable = true;
@@ -1361,27 +1355,24 @@ async function runTest4() {
     addCheck(
       "Повторная обработка JSON",
       jsonStable,
-      "Проверено до 100 циклов сериализации"
+      "Проверено 100 циклов сериализации"
     );
 
-    // ------------------------------------
     // PHASE 2 — BROWSER COMPATIBILITY
-    // ------------------------------------
 
     log("--------------------------------");
     log("ЭТАП 2/6 — СОВМЕСТИМОСТЬ БРАУЗЕРА");
 
     const compatibilityAPIs = [
       ["Promise", typeof Promise === "function"],
-      ["Async functions", true],
-      ["Dynamic import", typeof import === "function"],
       ["Fetch API", typeof fetch === "function"],
       ["URL API", typeof URL === "function"],
       ["TextEncoder", typeof TextEncoder === "function"],
       ["AbortController", typeof AbortController === "function"],
       ["JSON API", typeof JSON === "object"],
       ["DOM createElement", typeof document.createElement === "function"],
-      ["EventTarget", typeof EventTarget === "function"]
+      ["EventTarget", typeof EventTarget === "function"],
+      ["setTimeout", typeof setTimeout === "function"]
     ];
 
     for (const [name, available] of compatibilityAPIs) {
@@ -1408,9 +1399,7 @@ async function runTest4() {
         : "WebGPU недоступен в этом окружении"
     );
 
-    // ------------------------------------
-    // PHASE 3 — MEMORY AND TIMERS
-    // ------------------------------------
+    // PHASE 3 — MEMORY AND ASYNC
 
     log("--------------------------------");
     log("ЭТАП 3/6 — ПАМЯТЬ И АСИНХРОННОСТЬ");
@@ -1498,9 +1487,7 @@ async function runTest4() {
         : "Ошибка обращения к performance.memory"
     );
 
-    // ------------------------------------
     // PHASE 4 — SAFE TEXT HANDLING
-    // ------------------------------------
 
     log("--------------------------------");
     log("ЭТАП 4/6 — БЕЗОПАСНОСТЬ ТЕКСТА");
@@ -1563,9 +1550,7 @@ async function runTest4() {
       "В функции log() нет eval или new Function"
     );
 
-    // ------------------------------------
     // PHASE 5 — RESOURCE CLEANUP
-    // ------------------------------------
 
     log("--------------------------------");
     log("ЭТАП 5/6 — ОЧИСТКА РЕСУРСОВ");
@@ -1643,16 +1628,14 @@ async function runTest4() {
     );
 
     addCheck(
-      "Отсутствие активных диагностик",
+      "Отсутствие параллельных диагностик",
       !gpuRunning &&
       !aiDiagnosticsRunning &&
       !uiTestRunning,
-      "Проверка параллельного запуска"
+      "Другие комплексные проверки не выполняются"
     );
 
-    // ------------------------------------
     // PHASE 6 — ERROR MONITORING
-    // ------------------------------------
 
     log("--------------------------------");
     log("ЭТАП 6/6 — МОНИТОРИНГ ОШИБОК");
@@ -1671,9 +1654,7 @@ async function runTest4() {
       "; после теста: " + unhandledRejectionCount
     );
 
-    // ------------------------------------
     // CLEANUP
-    // ------------------------------------
 
     if (temporaryElement && temporaryElement.isConnected) {
       temporaryElement.remove();
@@ -1682,9 +1663,7 @@ async function runTest4() {
     temporaryElement = null;
     abortController = null;
 
-    // ------------------------------------
     // FINAL REPORT
-    // ------------------------------------
 
     const passed = checks.filter(check => check.success).length;
     const failed = checks.length - passed;
@@ -1741,7 +1720,7 @@ async function runTest4() {
     log("⚠️ Не проверяется работа приложения в других браузерах.");
     log("⚠️ Не проверяется реальная интеграция с Android.");
     log("⚠️ Не измеряется нагрев устройства и физическое состояние GPU.");
-    log("⚠️ Проверка API не гарантирует, что все функции браузера работают без ограничений.");
+    log("⚠️ Проверка API не гарантирует работу всех функций браузера.");
     log("================================");
 
   } catch (error) {
